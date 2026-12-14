@@ -40,6 +40,10 @@ class MetaRepositoryImpl @Inject constructor(
         private const val TAG = "MetaRepository"
         // F32: built-in catalog-addon host derives from RECO_API_BASE_URL via RecoBackend.
         private val CATALOG_HOST = RecoBackend.host
+        // Stale episode lists (e.g. a newly-premiered season) must eventually be re-checked
+        // against the backend without waiting for a manual "Clear cache" tap or process kill.
+        // 20 min matches the window used by StreamWarmer/PlayerPreWarmer elsewhere in this repo.
+        private const val META_CACHE_TTL_MS = 20 * 60 * 1000L
     }
 
     /**
@@ -82,12 +86,16 @@ class MetaRepositoryImpl @Inject constructor(
 
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // In-memory cache: "addonBaseUrl|type:id" -> Meta. Keyed per addon so two
+    // Meta + the time it was fetched, so a cache hit can tell "fresh" from "stale" without
+    // a new heuristic — plain TTL, mirroring StreamWarmer.CachedStreams in this codebase.
+    private data class CachedMeta(val meta: Meta, val cachedAtMs: Long)
+
+    // In-memory cache: "addonBaseUrl|type:id" -> CachedMeta. Keyed per addon so two
     // addons serving meta for the same content id never overwrite each other.
-    private val metaCache = ConcurrentHashMap<String, Meta>()
+    private val metaCache = ConcurrentHashMap<String, CachedMeta>()
     // Separate cache for full meta fetched from addons (bypasses catalog-level cache)
-    private val addonMetaCache = ConcurrentHashMap<String, Meta>()
-    private val primaryAddonMetaCache = ConcurrentHashMap<String, Meta>()
+    private val addonMetaCache = ConcurrentHashMap<String, CachedMeta>()
+    private val primaryAddonMetaCache = ConcurrentHashMap<String, CachedMeta>()
 
     // In-flight deduplication: prevents concurrent coroutines from firing duplicate requests
     private val inFlightMeta = ConcurrentHashMap<String, Deferred<Meta?>>()
@@ -109,12 +117,25 @@ class MetaRepositoryImpl @Inject constructor(
         }
 
         val cacheKey = addonMetaCacheKey(addonBaseUrl, type, id)
-        metaCache[cacheKey]?.let { cached ->
-            emit(NetworkResult.Success(cached))
+        val cachedEntry = metaCache[cacheKey]
+        val isStale = cachedEntry != null &&
+            System.currentTimeMillis() - cachedEntry.cachedAtMs > META_CACHE_TTL_MS
+
+        if (cachedEntry != null && !isStale) {
+            emit(NetworkResult.Success(cachedEntry.meta))
             return@flow
         }
-
-        emit(NetworkResult.Loading)
+        if (cachedEntry == null) {
+            emit(NetworkResult.Loading)
+        }
+        // IMPORTANT ordering: when stale, the background fetch below is started BEFORE the
+        // stale value is emitted, not after. Many collectors of this flow only take the
+        // first non-Loading emission (e.g. Flow.first { it !is Loading }), which cancels
+        // this flow's coroutine the instant that emit() call returns — any code written
+        // after it would simply never run, silently defeating the whole revalidation. By
+        // kicking the fetch off first (it runs on repositoryScope, independent of this
+        // flow's own coroutine), the cache still gets refreshed in the background even for
+        // collectors that stop listening right after the stale value.
 
         val url = buildMetaUrl(addonBaseUrl, type, id)
         val deferred = inFlightMeta.getOrPut(cacheKey) {
@@ -124,7 +145,7 @@ class MetaRepositoryImpl @Inject constructor(
                         is NetworkResult.Success -> {
                             val metaDto = result.data.meta ?: return@async null
                             val meta = metaDto.toDomain(context.getString(R.string.episodes_episode))
-                            metaCache[cacheKey] = meta
+                            metaCache[cacheKey] = CachedMeta(meta, System.currentTimeMillis())
                             meta
                         }
                         else -> null
@@ -135,12 +156,19 @@ class MetaRepositoryImpl @Inject constructor(
             }
         }
 
+        if (cachedEntry != null) {
+            emit(NetworkResult.Success(cachedEntry.meta))
+        }
+
         val meta = deferred.await()
         if (meta != null) {
-            emit(NetworkResult.Success(meta))
-        } else {
+            if (cachedEntry == null || meta != cachedEntry.meta) {
+                emit(NetworkResult.Success(meta))
+            }
+        } else if (cachedEntry == null) {
             emit(NetworkResult.Error(context.getString(R.string.error_meta_not_found)))
         }
+        // else: refresh failed but a stale cached value was already emitted above — keep it.
     }
 
     override fun getMetaFromAllAddons(
@@ -148,17 +176,32 @@ class MetaRepositoryImpl @Inject constructor(
         id: String
     ): Flow<NetworkResult<Meta>> = flow {
         val cacheKey = "$type:$id"
-        addonMetaCache[cacheKey]?.let { cached ->
-            emit(NetworkResult.Success(cached))
+        val cachedEntry = addonMetaCache[cacheKey]
+        val isStale = cachedEntry != null &&
+            System.currentTimeMillis() - cachedEntry.cachedAtMs > META_CACHE_TTL_MS
+
+        if (cachedEntry != null && !isStale) {
+            emit(NetworkResult.Success(cachedEntry.meta))
             return@flow
         }
-
-        emit(NetworkResult.Loading)
+        if (cachedEntry == null) {
+            emit(NetworkResult.Loading)
+        }
+        // IMPORTANT ordering (see getMeta() above for the full explanation): when stale, we
+        // deliberately hold off emitting the cached value until the background fetch has
+        // already been kicked off (inFlightAddonMeta.getOrPut further down). Collectors that
+        // stop after the first non-Loading emission (Flow.first { it !is Loading }, used by
+        // most callers of this flow) would otherwise cancel this coroutine the instant the
+        // stale value is emitted, and any revalidation code written after it would never run.
 
         val addons = gateBuiltinMeta(addonRepository.getInstalledAddons().first().enabledAddons())
         if (addons.isEmpty()) {
             // Bug #1 — built-in catalog OFF and no addon meta provider → fail clearly.
-            emit(NetworkResult.Error(context.getString(R.string.error_meta_no_supported_addon, type.trim())))
+            if (cachedEntry != null) {
+                emit(NetworkResult.Success(cachedEntry.meta))
+            } else {
+                emit(NetworkResult.Error(context.getString(R.string.error_meta_no_supported_addon, type.trim())))
+            }
             return@flow
         }
 
@@ -216,6 +259,18 @@ class MetaRepositoryImpl @Inject constructor(
 
         if (prioritizedCandidates.isEmpty()) {
             // Last resort: try addons that declare the raw type (legacy behavior).
+            // KNOWN GAP: unlike the primary path below, these fetches run synchronously on
+            // this flow's own coroutine (no inFlightAddonMeta dedup, pre-existing before this
+            // TTL change). So for a stale cache hitting this rare branch (no addon matched by
+            // type/id at all), emitting the stale value now — needed so the UI isn't starved
+            // of a value on screen — means collectors that stop after the first non-Loading
+            // emission will not observe a revalidated result here. Left as-is rather than
+            // wrapping this legacy loop in its own async task, which would be a larger,
+            // out-of-scope refactor; the common path (prioritizedCandidates non-empty, below)
+            // does not have this limitation.
+            if (cachedEntry != null) {
+                emit(NetworkResult.Success(cachedEntry.meta))
+            }
             val fallbackAddons = addons.filter { addon ->
                 addon.rawTypes.any { it.equals(requestedType, ignoreCase = true) } &&
                     addon.resources.any { it.name == "meta" }
@@ -232,9 +287,12 @@ class MetaRepositoryImpl @Inject constructor(
                         if (metaDto != null) {
                             val episodeLabel = context.getString(R.string.episodes_episode)
                             val meta = metaDto.toDomain(episodeLabel)
-                            addonMetaCache[cacheKey] = meta
-                            metaCache[addonMetaCacheKey(addon.baseUrl, requestedType, id)] = meta
-                            emit(NetworkResult.Success(meta))
+                            val now = System.currentTimeMillis()
+                            addonMetaCache[cacheKey] = CachedMeta(meta, now)
+                            metaCache[addonMetaCacheKey(addon.baseUrl, requestedType, id)] = CachedMeta(meta, now)
+                            if (cachedEntry == null || meta != cachedEntry.meta) {
+                                emit(NetworkResult.Success(meta))
+                            }
                             return@flow
                         } else {
                             attemptedFailures += buildMissingMetaFailure(addon)
@@ -248,23 +306,29 @@ class MetaRepositoryImpl @Inject constructor(
             }
             // For series fallback: emit best result found even if no videos
             if (bestFallbackMeta != null) {
-                addonMetaCache[cacheKey] = bestFallbackMeta
-                metaCache[cacheKey] = bestFallbackMeta
-                emit(NetworkResult.Success(bestFallbackMeta))
+                val now = System.currentTimeMillis()
+                addonMetaCache[cacheKey] = CachedMeta(bestFallbackMeta, now)
+                metaCache[cacheKey] = CachedMeta(bestFallbackMeta, now)
+                if (cachedEntry == null || bestFallbackMeta != cachedEntry.meta) {
+                    emit(NetworkResult.Success(bestFallbackMeta))
+                }
                 return@flow
             }
 
-            val fallbackMessage = if (fallbackAddons.isEmpty()) {
-                context.getString(R.string.error_meta_no_supported_addon, requestedType)
-            } else {
-                buildAggregateFailureMessage(
-                    type = requestedType,
-                    id = id,
-                    attemptedAddonNames = attemptedAddonNames.toList(),
-                    failures = attemptedFailures
-                )
+            if (cachedEntry == null) {
+                val fallbackMessage = if (fallbackAddons.isEmpty()) {
+                    context.getString(R.string.error_meta_no_supported_addon, requestedType)
+                } else {
+                    buildAggregateFailureMessage(
+                        type = requestedType,
+                        id = id,
+                        attemptedAddonNames = attemptedAddonNames.toList(),
+                        failures = attemptedFailures
+                    )
+                }
+                emit(NetworkResult.Error(fallbackMessage))
             }
-            emit(NetworkResult.Error(fallbackMessage))
+            // else: refresh failed but a stale cached value was already emitted above — keep it.
             return@flow
         }
 
@@ -281,8 +345,9 @@ class MetaRepositoryImpl @Inject constructor(
                                 val metaDto = result.data.meta
                                 if (metaDto != null) {
                                     val meta = metaDto.toDomain(context.getString(R.string.episodes_episode))
-                                    addonMetaCache[cacheKey] = meta
-                                    metaCache[addonMetaCacheKey(addon.baseUrl, candidateType, id)] = meta
+                                    val now = System.currentTimeMillis()
+                                    addonMetaCache[cacheKey] = CachedMeta(meta, now)
+                                    metaCache[addonMetaCacheKey(addon.baseUrl, candidateType, id)] = CachedMeta(meta, now)
                                     Log.d(TAG, "Meta fetch success addonId=${addon.id} type=$candidateType id=$id")
                                     return@async meta
                                 }
@@ -295,8 +360,9 @@ class MetaRepositoryImpl @Inject constructor(
                     }
                     // For series: all addons exhausted — return best non-null result found
                     bestMeta?.let {
-                        addonMetaCache[cacheKey] = it
-                        metaCache[cacheKey] = it
+                        val now = System.currentTimeMillis()
+                        addonMetaCache[cacheKey] = CachedMeta(it, now)
+                        metaCache[cacheKey] = CachedMeta(it, now)
                     }
                     bestMeta
                 } finally {
@@ -305,10 +371,16 @@ class MetaRepositoryImpl @Inject constructor(
             }
         }
 
+        if (cachedEntry != null) {
+            emit(NetworkResult.Success(cachedEntry.meta))
+        }
+
         val meta = deferred.await()
         if (meta != null) {
-            emit(NetworkResult.Success(meta))
-        } else {
+            if (cachedEntry == null || meta != cachedEntry.meta) {
+                emit(NetworkResult.Success(meta))
+            }
+        } else if (cachedEntry == null) {
             emit(
                 NetworkResult.Error(
                     buildAggregateFailureMessage(
@@ -320,6 +392,7 @@ class MetaRepositoryImpl @Inject constructor(
                 )
             )
         }
+        // else: refresh failed but a stale cached value was already emitted above — keep it.
     }
 
     override fun getMetaFromPrimaryAddon(
@@ -327,12 +400,22 @@ class MetaRepositoryImpl @Inject constructor(
         id: String
     ): Flow<NetworkResult<Meta>> = flow {
         val cacheKey = "$type:$id"
-        primaryAddonMetaCache[cacheKey]?.let { cached ->
-            emit(NetworkResult.Success(cached))
+        val cachedEntry = primaryAddonMetaCache[cacheKey]
+        val isStale = cachedEntry != null &&
+            System.currentTimeMillis() - cachedEntry.cachedAtMs > META_CACHE_TTL_MS
+
+        if (cachedEntry != null && !isStale) {
+            emit(NetworkResult.Success(cachedEntry.meta))
             return@flow
         }
-
-        emit(NetworkResult.Loading)
+        if (cachedEntry == null) {
+            emit(NetworkResult.Loading)
+        }
+        // See the ordering note in getMeta() above: when stale, we deliberately hold off
+        // emitting the cached value until the background fetch has already been started
+        // (inFlightPrimaryMeta.getOrPut below), so collectors that stop after the first
+        // non-Loading emission (Flow.first { it !is Loading }) don't silently prevent the
+        // cache from ever being refreshed.
 
         val addons = gateBuiltinMeta(addonRepository.getInstalledAddons().first().enabledAddons())
         val requestedType = type.trim()
@@ -344,7 +427,11 @@ class MetaRepositoryImpl @Inject constructor(
         )
 
         if (candidate == null) {
-            emit(NetworkResult.Error(context.getString(R.string.error_meta_no_supported_addon, requestedType)))
+            if (cachedEntry != null) {
+                emit(NetworkResult.Success(cachedEntry.meta))
+            } else {
+                emit(NetworkResult.Error(context.getString(R.string.error_meta_no_supported_addon, requestedType)))
+            }
             return@flow
         }
 
@@ -362,8 +449,9 @@ class MetaRepositoryImpl @Inject constructor(
                         is NetworkResult.Success -> {
                             val metaDto = result.data.meta ?: return@async null
                             val meta = metaDto.toDomain(context.getString(R.string.episodes_episode))
-                            primaryAddonMetaCache[cacheKey] = meta
-                            metaCache[addonMetaCacheKey(addon.baseUrl, candidateType, id)] = meta
+                            val now = System.currentTimeMillis()
+                            primaryAddonMetaCache[cacheKey] = CachedMeta(meta, now)
+                            metaCache[addonMetaCacheKey(addon.baseUrl, candidateType, id)] = CachedMeta(meta, now)
                             meta
                         }
                         else -> null
@@ -374,10 +462,16 @@ class MetaRepositoryImpl @Inject constructor(
             }
         }
 
+        if (cachedEntry != null) {
+            emit(NetworkResult.Success(cachedEntry.meta))
+        }
+
         val meta = deferred.await()
         if (meta != null) {
-            emit(NetworkResult.Success(meta))
-        } else {
+            if (cachedEntry == null || meta != cachedEntry.meta) {
+                emit(NetworkResult.Success(meta))
+            }
+        } else if (cachedEntry == null) {
             emit(NetworkResult.Error(buildAggregateFailureMessage(
                 type = requestedType,
                 id = id,
@@ -385,6 +479,7 @@ class MetaRepositoryImpl @Inject constructor(
                 failures = listOf(buildMissingMetaFailure(addon))
             )))
         }
+        // else: refresh failed but a stale cached value was already emitted above — keep it.
     }
 
     /**
