@@ -3660,4 +3660,15 @@
         <item quantity="one">%d clip</item>
         <item quantity="other">%d clips</item>
     </plurals>
+    <!-- CineX: download sheet -->
+    <string name="stream_download_downloading">Downloading</string>
+    <string name="stream_download_eta">Ready in %1$d min</string>
+    <string name="stream_download_failed">Download failed</string>
+    <string name="stream_download_no_source">No valid source found</string>
+    <string name="stream_download_queued">Queued</string>
+    <string name="stream_download_ready">Ready</string>
+    <string name="stream_download_sheet_title">Preparing Stream</string>
+    <string name="stream_download_stop">Stop</string>
+    <string name="stream_download_stream_now">Stream</string>
+    <string name="stream_queued_toast">Stream queued for download. Check back soon.</string>
 </resources>

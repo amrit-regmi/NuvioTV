@@ -97,6 +97,7 @@ class StreamScreenViewModel @Inject constructor(
     private val watchProgressRepository: WatchProgressRepository,
     private val trackingScrobbleCoordinator: TrackingScrobbleCoordinator,
     private val directDebridResolver: DirectDebridResolver,
+    private val debridDownloadManager: com.nuvio.tv.core.debrid.DebridDownloadManager,
     private val directDebridStreamPreparer: DirectDebridStreamPreparer,
     private val debridStreamPresentation: DebridStreamPresentation,
     private val youTubeStreamResolver: YouTubeStreamResolver,
@@ -1396,7 +1397,9 @@ class StreamScreenViewModel @Inject constructor(
     suspend fun resolveStreamForPlayback(
         stream: Stream,
         saveLastLink: Boolean = true,
-        progressPercent: Double = 0.0
+        progressPercent: Double = 0.0,
+        // CineX: true when the download sheet polls (no overlay, no re-queue).
+        skipQueueCheck: Boolean = false
     ): StreamPlaybackInfo? {
         usenetPlayerLaunchJob?.cancel()
         usenetPlayerLaunchJob = null
@@ -1410,7 +1413,7 @@ class StreamScreenViewModel @Inject constructor(
             // Normal HTTP/debrid/torrent selections never enter the Usenet fallback queue.
             streamResolutionJob?.cancel()
             streamResolutionJob = null
-            return resolveForPlayback(stream, saveLastLink) { failure ->
+            return resolveForPlayback(stream, saveLastLink, skipQueueCheck = skipQueueCheck) { failure ->
                 showDirectDebridPlaybackError(failure.message, failure.refreshStreams)
             }
         }
@@ -1489,6 +1492,7 @@ class StreamScreenViewModel @Inject constructor(
         fallbackAttempt: Int = 0,
         fallbackReason: String? = null,
         onUsenetFailure: (String) -> Unit = {},
+        skipQueueCheck: Boolean = false,
         onDebridFailure: (DebridResolveFailure) -> Unit
     ): StreamPlaybackInfo? {
         usenetSelectionStarted = true
@@ -1523,7 +1527,7 @@ class StreamScreenViewModel @Inject constructor(
         if (stream.youTubeIdToResolve() != null) {
             return resolveYouTubeStreamForPlayback(stream)
         }
-        if (!directDebridResolver.shouldResolveToPlayableStream(stream)) {
+        if (!skipQueueCheck && !directDebridResolver.shouldResolveToPlayableStream(stream)) {
             Log.d(TAG, "resolveStreamForPlayback: no debrid resolve needed, using direct URL")
             return getStreamForPlayback(stream, saveLastLink)
         }
@@ -1531,21 +1535,29 @@ class StreamScreenViewModel @Inject constructor(
         Log.d(TAG, "resolveStreamForPlayback: starting debrid resolve for stream=${stream.name} addon=${stream.addonName}")
         val resolveStartMs = System.currentTimeMillis()
 
-        val showLoadingStatus = playerSettingsDataStore.playerSettings.first().showPlayerLoadingStatus
-        updateUiStateIfChanged {
-            it.copy(
-                showDirectAutoPlayOverlay = true,
-                directAutoPlayMessage = if (showLoadingStatus) {
-                    context.getString(R.string.debrid_resolving_stream)
-                } else {
-                    null
-                },
-                playbackErrorMessage = null
-            )
+        // The download sheet polls every 30 s: no overlay there (it would flicker the list).
+        if (!skipQueueCheck) {
+            val showLoadingStatus = playerSettingsDataStore.playerSettings.first().showPlayerLoadingStatus
+            updateUiStateIfChanged {
+                it.copy(
+                    showDirectAutoPlayOverlay = true,
+                    directAutoPlayMessage = if (showLoadingStatus) {
+                        context.getString(R.string.debrid_resolving_stream)
+                    } else {
+                        null
+                    },
+                    playbackErrorMessage = null
+                )
+            }
         }
 
         val basePlaybackInfo = getStreamForPlayback(stream)
-        val result = directDebridResolver.resolve(stream, season, episode)
+        var result = directDebridResolver.resolve(stream, season, episode, skipPlayableCheck = skipQueueCheck)
+        if (result == DirectDebridResolveResult.Stale) {
+            // CineX: the stored torrent id may have been pruned; resolve once more from scratch.
+            Log.d(TAG, "resolveStreamForPlayback: stale - one fresh re-resolve")
+            result = directDebridResolver.resolve(stream, season, episode, forceRefresh = true, skipPlayableCheck = skipQueueCheck)
+        }
         val resolveMs = System.currentTimeMillis() - resolveStartMs
         Log.d(TAG, "resolveStreamForPlayback: debrid resolve completed in ${resolveMs}ms result=${result::class.simpleName}")
 
@@ -1591,8 +1603,18 @@ class StreamScreenViewModel @Inject constructor(
                 null
             }
             DirectDebridResolveResult.NotCached -> {
-                onDebridFailure(DebridResolveFailure(context.getString(R.string.debrid_not_cached), refreshStreams = false))
-                null
+                if (skipQueueCheck) {
+                    null // still downloading; the sheet polls again
+                } else if (fallbackAttempt == 0) {
+                    // CineX: uncached at resolve time -> queue on the shared TorBox account (1.2.x).
+                    releaseResolveOverlay()
+                    debridDownloadManager.queue(stream, contentType, videoId)
+                    updateUiStateIfChanged { it.copy(streamQueuedMessage = context.getString(R.string.stream_queued_toast)) }
+                    null
+                } else {
+                    onDebridFailure(DebridResolveFailure(context.getString(R.string.debrid_not_cached), refreshStreams = false))
+                    null
+                }
             }
             DirectDebridResolveResult.Stale -> {
                 onDebridFailure(DebridResolveFailure(context.getString(R.string.debrid_stale_stream), refreshStreams = true))
@@ -1730,6 +1752,30 @@ class StreamScreenViewModel @Inject constructor(
         }
         // The resolved URL stops working after a few hours, so it isn't kept for reusing the last link.
         return getStreamForPlayback(resolved, saveLastLink = false)
+    }
+
+    // ---- CineX: download sheet for uncached streams ----
+    val activeDownload = debridDownloadManager.activeDownload
+
+    fun queueStreamForDownload(stream: Stream) {
+        val prepareImdbId = contentId?.substringBefore(':')?.takeIf { it.startsWith("tt", ignoreCase = true) }
+        val prepareType = if (contentType.equals("series", ignoreCase = true)) "series" else "movie"
+        if (prepareImdbId != null) {
+            debridDownloadManager.setPrepareActive(prepareImdbId, title, prepareType)
+        }
+        debridDownloadManager.queue(stream, contentType, videoId)
+    }
+
+    fun cancelDownload() = debridDownloadManager.cancel()
+
+    fun isActiveDownload(stream: Stream): Boolean = debridDownloadManager.isActiveDownload(stream)
+
+    fun clearAutoPlayOverlay() {
+        updateUiStateIfChanged { it.copy(showDirectAutoPlayOverlay = false, directAutoPlayMessage = null) }
+    }
+
+    fun onStreamQueuedMessageShown() {
+        updateUiStateIfChanged { it.copy(streamQueuedMessage = null) }
     }
 
     fun onPlaybackErrorShown() {

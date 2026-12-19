@@ -44,9 +44,11 @@ class DirectDebridResolver @Inject constructor(
         stream: Stream,
         season: Int?,
         episode: Int?,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        // CineX: true when the download sheet polls an entry queued on the shared account.
+        skipPlayableCheck: Boolean = false
     ): DirectDebridResolveResult {
-        if (!shouldResolveToPlayableStream(stream)) {
+        if (!skipPlayableCheck && !shouldResolveToPlayableStream(stream)) {
             return DirectDebridResolveResult.Stale
         }
         val cacheKey = stream.directDebridResolveCacheKey(season, episode)

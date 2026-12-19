@@ -53,5 +53,8 @@ sealed class StreamScreenEvent {
 
 data class SharedStream(
     val hostName: String,
-    val stream: Stream
+    val stream: Stream,
+    // CineX: uncached stream queued on the shared TorBox account.
+    val streamQueuedMessage: String? = null,
+    val activeDownload: com.nuvio.tv.core.debrid.DebridDownloadState? = null
 )

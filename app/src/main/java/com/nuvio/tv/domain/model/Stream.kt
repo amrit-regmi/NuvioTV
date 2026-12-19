@@ -118,6 +118,20 @@ data class Stream(
         return idxStr.toIntOrNull()
     }
 
+    /**
+     * CineX: a debrid entry that is NOT cached yet (clientResolve with a service and an identity,
+     * but no direct link). Picking one queues it for download on the shared TorBox account.
+     */
+    fun isNonCachedDebridStream(): Boolean {
+        val resolve = clientResolve ?: return false
+        if (resolve.service.isNullOrBlank()) return false
+        if (isDirectDebrid()) return false
+        if (getStreamUrl() != null) return false
+        return !resolve.infoHash.isNullOrBlank() ||
+            !resolve.magnetUri.isNullOrBlank() ||
+            !resolve.torrentName.isNullOrBlank()
+    }
+
     fun isDirectDebrid(): Boolean {
         val resolve = clientResolve ?: return false
         return resolve.type.equals("debrid", ignoreCase = true) &&
