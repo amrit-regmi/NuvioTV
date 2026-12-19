@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.components.posteroptions
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.tv.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.items
