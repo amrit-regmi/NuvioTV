@@ -31,6 +31,13 @@ fun LoadingIndicator(
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified
 ) {
+    // CineX: primary loaders show the brand loader; a caller-chosen colour keeps upstream's arc.
+    if (color == Color.Unspecified) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            CineXLoader(size = NuvioTheme.spacing.xxxl)
+        }
+        return
+    }
     val brush = if (color == Color.Unspecified) NuvioTheme.palette.accentBrush() else SolidColor(color)
     val frame = rememberInfiniteTransition(label = "loading_indicator").animateFloat(
         initialValue = 0f,
