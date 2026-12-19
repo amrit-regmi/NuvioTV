@@ -1508,7 +1508,8 @@ private fun MetaDetailsContent(
     var showHeroPlayOptionsDialog by rememberSaveable(meta.id) { mutableStateOf(false) }
     var showRatingDialog by rememberSaveable(meta.id) { mutableStateOf(false) }
     val titleRatingMedia = remember(meta) { meta.ratingReference() }
-    val titleRatingState by rememberRatingState(titleRatingMedia)
+    val titleRatingViewModel: RatingViewModel = hiltViewModel()
+    val titleRatingState by rememberRatingState(titleRatingMedia, titleRatingViewModel)
     var showSynopsisOverlay by rememberSaveable(meta.id) { mutableStateOf(false) }
     var showRandomEpisodeOverlay by rememberSaveable(meta.id) { mutableStateOf(false) }
     var randomEpisodePlaybackPending by rememberSaveable(meta.id) { mutableStateOf(false) }
@@ -2741,6 +2742,9 @@ private fun MetaDetailsContent(
                         onToggleMovieWatched = onToggleMovieWatched,
                         ratingState = titleRatingState,
                         onRateClick = { showRatingDialog = true },
+                        onCineXRate = { rating, done ->
+                            titleRatingViewModel.rate(titleRatingMedia, rating, titleRatingState.provider) { done(true) }
+                        },
                         mdbListRatings = visibleMdbListRatings,
                         mdbListRatingOrder = mdbListRatingOrder,
                         hideMetaInfoImdb = !showStandardOverallRatings,

@@ -123,6 +123,8 @@ fun HeroContentSection(
     onToggleMovieWatched: () -> Unit,
     ratingState: TrackingRatingState = TrackingRatingState(),
     onRateClick: () -> Unit = {},
+    /** CineX: when set and the provider is CineX, the 1.2.x reaction + star picker replaces the rate button. */
+    onCineXRate: ((Int, (Boolean) -> Unit) -> Unit)? = null,
     trailerAvailable: Boolean = false,
     onTrailerClick: () -> Unit = {},
     showRandomEpisodeButton: Boolean = false,
@@ -345,7 +347,15 @@ fun HeroContentSection(
                             )
                         }
 
-                        if (ratingState.isAvailable) {
+                        if (ratingState.isAvailable && onCineXRate != null &&
+                            ratingState.provider == com.nuvio.tv.core.tracking.TrackingProviderId.CINEX
+                        ) {
+                            CineXRatingArea(
+                                userRating = ratingState.rating?.let { kotlin.math.round(it).toInt() },
+                                onSubmit = onCineXRate,
+                                onHeroActionFocused = onHeroActionFocused
+                            )
+                        } else if (ratingState.isAvailable) {
                             RatingActionButton(
                                 rating = ratingState.rating,
                                 onClick = onRateClick,
