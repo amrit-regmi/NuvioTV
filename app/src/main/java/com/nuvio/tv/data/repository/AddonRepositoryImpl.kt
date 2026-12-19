@@ -249,13 +249,37 @@ class AddonRepositoryImpl(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    /**
+     * CineX (1.2.x): in private mode our backend's catalog add-on is the built-in stream and
+     * catalog provider. It is always installed and enabled for a signed-in account and never
+     * present when signed out. Catalog-add-on URLs of another backend host (for example the live
+     * host synced into a beta account) are dropped so only the current backend is used.
+     */
+    private fun withCineXBuiltInAddon(
+        urls: List<String>,
+        enabledStates: Map<String, Boolean>
+    ): Pair<List<String>, Map<String, Boolean>> {
+        if (com.nuvio.tv.BuildConfig.RECO_MODE != "private") return urls to enabledStates
+        val builtIn = canonicalizeUrl(com.nuvio.tv.core.reco.RecoBackend.catalogAddonUrl)
+        fun isCineXAddon(url: String): Boolean =
+            canonicalizeUrl(url).substringBefore('?').trimEnd('/').endsWith("/catalog-addon")
+        val others = urls.filterNot { isCineXAddon(it) }
+        if (!authManager.isAuthenticated) return others to enabledStates
+        return (listOf(builtIn) + others) to (enabledStates + (builtIn to true))
+    }
+
     private fun observeInstalledAddonsSource(): Flow<InstalledAddonsEmission> =
         combine(
             preferences.installedAddonUrls,
             preferences.userSetNames,
             preferences.addonEnabledStates,
-            manifestCacheRevision.filter { it >= 0L }
-        ) { urls, names, enabledStates, _ -> Triple(urls, names, enabledStates) }
+            manifestCacheRevision.filter { it >= 0L },
+            // CineX: re-emit on sign-in/sign-out, which adds/removes the built-in add-on.
+            authManager.authState
+        ) { storedUrls, names, enabledStates, _, _ ->
+            val (urls, enabled) = withCineXBuiltInAddon(storedUrls, enabledStates)
+            Triple(urls, names, enabled)
+        }
         .flatMapLatest { (urls, userNames, enabledStates) ->
             flow {
                 if (urls.isEmpty()) {

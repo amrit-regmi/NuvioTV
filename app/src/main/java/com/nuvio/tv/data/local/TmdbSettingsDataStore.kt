@@ -51,7 +51,10 @@ class TmdbSettingsDataStore @Inject constructor(
     val settings: StateFlow<TmdbSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
             TmdbSettings(
-                enabled = prefs[enabledKey] ?: false,
+                // CineX: TMDB calls go to our backend's TMDB relay (local DB: details, cast,
+                // people, similar), which replaces 1.2.x's RecoMetadataService. Always on in
+                // private mode, so cast/people/"More like this" fallback work like 1.2.x.
+                enabled = if (com.nuvio.tv.BuildConfig.RECO_MODE == "private") true else (prefs[enabledKey] ?: false),
                 modernHomeEnabled = prefs[modernHomeEnabledKey] ?: false,
                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
                 language = prefs[languageKey] ?: "en",
