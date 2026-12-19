@@ -52,6 +52,7 @@ import dagger.hilt.android.HiltAndroidApp
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -164,6 +165,20 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 .callTimeout(8, TimeUnit.SECONDS)
                 .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
                 .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+                // CineX (1.2.x): TV networks may only reach our server, so every TMDB image
+                // (cast, crew, enrichment backdrops, seasons) goes through our /image proxy.
+                // Must run before RecoAuthInterceptor so the proxied request gets the token.
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    if (request.url.host.equals("image.tmdb.org", ignoreCase = true)) {
+                        val proxied = com.nuvio.tv.core.reco.RecoBackend.proxiedTmdbImageUrl(request.url.toString())
+                            ?.toHttpUrlOrNull()
+                        if (proxied != null && proxied.host != request.url.host) {
+                            return@addInterceptor chain.proceed(request.newBuilder().url(proxied).build())
+                        }
+                    }
+                    chain.proceed(request)
+                }
                 .addInterceptor(com.nuvio.tv.core.reco.RecoAuthInterceptor({ recoAuthTokenProvider.get() }))
                 .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher.get() else null }))
                 .addInterceptor { chain ->
