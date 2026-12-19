@@ -18,3 +18,15 @@ data class SubtitleItemDto(
     @Json(name = "headers") val headers: Map<String, String>? = null
 )
 
+// CineX: our backend's `/subtitles/best/{type}/{id}.json` = best subtitle per language (<=3,
+// server-ordered primary -> secondary -> en). `lang` is ISO-639-2 (eng/swe/fin).
+@JsonClass(generateAdapter = true)
+data class BestSubtitleResponseDto(
+    @Json(name = "best") val best: List<BestSubtitleItemDto>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BestSubtitleItemDto(
+    @Json(name = "url") val url: String,
+    @Json(name = "lang") val lang: String
+)

@@ -103,6 +103,7 @@ class StreamScreenViewModel @Inject constructor(
     private val onDemandScrapeTracker: com.nuvio.tv.core.stream.OnDemandScrapeTracker,
     private val catalogAddonApi: com.nuvio.tv.data.remote.api.CatalogAddonApi,
     private val forceRescrapeService: com.nuvio.tv.core.reco.ForceRescrapeService,
+    private val subtitleWarmer: com.nuvio.tv.core.subtitle.SubtitleWarmer,
     private val deviceProfileDataStore: com.nuvio.tv.data.local.DeviceProfileDataStore,
     private val directDebridStreamPreparer: DirectDebridStreamPreparer,
     private val debridStreamPresentation: DebridStreamPresentation,
@@ -831,6 +832,13 @@ class StreamScreenViewModel @Inject constructor(
                         playerSettings = playerSettings,
                         installedAddonNames = installedAddonOrder.toSet()
                     ) { original, prepared ->
+                        // CineX: start fetching subtitles for the resolved file before play is pressed.
+                        subtitleWarmer.warm(
+                            type = contentType,
+                            videoId = videoId,
+                            filename = prepared.behaviorHints?.filename,
+                            videoSize = prepared.behaviorHints?.videoSize
+                        )
                         updateUiStateIfChanged { state ->
                             val updatedGroups = directDebridStreamPreparer.replacePreparedStream(
                                 groups = state.addonStreams,

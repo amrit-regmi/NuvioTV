@@ -35,4 +35,8 @@ interface AddonApi {
     @GET
     @Headers("Cache-Control: no-cache")
     suspend fun sendEvent(@Url eventUrl: String): Response<ResponseBody>
+
+    // CineX: best subtitle per language from our backend
+    @GET
+    suspend fun getBestSubtitles(@Url bestSubtitleUrl: String): Response<com.nuvio.tv.data.remote.dto.BestSubtitleResponseDto>
 }
