@@ -470,9 +470,23 @@ fun HomeScreen(
                     viewModel.togglePosterMovieWatched(item)
                 }
                 posterOptionsTarget = null
-            }
+            },
+            onRecommend = if (com.nuvio.tv.BuildConfig.RECO_MODE == "private") {
+                {
+                    viewModel.posterOptions.openRecommendPickerFor(item, selectedPoster.addonBaseUrl)
+                    posterOptionsTarget = null
+                }
+            } else null
         )
     }
+
+    // CineX: renders the "Recommend to..." picker opened above (home's own dialog handles the rest).
+    val sharedPosterOptionsState by viewModel.posterOptions.state.collectAsStateWithLifecycle()
+    com.nuvio.tv.ui.components.posteroptions.PosterOptionsHost(
+        state = sharedPosterOptionsState,
+        controller = viewModel.posterOptions,
+        onNavigateToDetail = onNavigateToDetail
+    )
 
     if (uiState.showPosterListPicker) {
         val contentType = uiState.posterListPickerContentType.orEmpty()

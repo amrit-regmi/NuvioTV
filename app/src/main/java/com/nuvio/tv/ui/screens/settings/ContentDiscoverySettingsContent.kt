@@ -36,6 +36,7 @@ import com.nuvio.tv.R
 internal fun ContentDiscoverySettingsContent(
     onNavigateToAddons: () -> Unit,
     onNavigateToBuiltInProviders: () -> Unit = {},
+    onNavigateToReceiveRecommendations: () -> Unit = {},
     onNavigateToPlugins: () -> Unit,
     onNavigateToCatalogOrder: () -> Unit,
     onNavigateToCollections: () -> Unit,
@@ -69,6 +70,7 @@ internal fun ContentDiscoverySettingsContent(
     when (val page = serverPage) {
         null -> ContentDiscoveryHub(
             onNavigateToBuiltInProviders = onNavigateToBuiltInProviders,
+            onNavigateToReceiveRecommendations = onNavigateToReceiveRecommendations,
             onNavigateToAddons = {
                 returnFocusRow = ADDONS_ROW
                 onNavigateToAddons()
@@ -115,6 +117,7 @@ internal fun ContentDiscoverySettingsContent(
 private fun ContentDiscoveryHub(
     onNavigateToAddons: () -> Unit,
     onNavigateToBuiltInProviders: () -> Unit = {},
+    onNavigateToReceiveRecommendations: () -> Unit = {},
     onNavigateToPlugins: () -> Unit,
     onNavigateToCatalogOrder: () -> Unit,
     onNavigateToCollections: () -> Unit,
@@ -155,6 +158,12 @@ private fun ContentDiscoveryHub(
                         title = "Built-in providers",
                         subtitle = "Private catalog, stream engine and recommendations",
                         onClick = onNavigateToBuiltInProviders,
+                        leadingIcon = Icons.Default.AutoAwesome
+                    )
+                    SettingsActionRow(
+                        title = stringResource(R.string.account_receive_recommendations_title),
+                        subtitle = "Who can recommend titles to you",
+                        onClick = onNavigateToReceiveRecommendations,
                         leadingIcon = Icons.Default.AutoAwesome
                     )
                 }

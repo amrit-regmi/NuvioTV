@@ -52,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -1194,6 +1195,7 @@ open class MainActivity : ComponentActivity() {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
+                            add(Screen.Inbox.route) // CineX
                             if (!hideCalendar) {
                                 add(Screen.Calendar.route)
                             }
@@ -1210,7 +1212,13 @@ open class MainActivity : ComponentActivity() {
                     val strNavLibrary = stringResource(R.string.nav_library)
                     val strNavCalendar = stringResource(R.string.nav_calendar)
                     val strNavSettings = stringResource(R.string.nav_settings)
+                    // CineX: "Recommend to..." inbox; unread count shown in the label.
+                    val strNavInbox = stringResource(R.string.nav_inbox)
+                    val inboxViewModel: com.nuvio.tv.ui.screens.inbox.InboxViewModel = hiltViewModel(this@MainActivity)
+                    val inboxBadgeCount by inboxViewModel.badgeCount.collectAsState()
                     val drawerItems = remember(
+                        strNavInbox,
+                        inboxBadgeCount,
                         strNavHome,
                         strNavDiscover,
                         strNavSearch,
@@ -1249,6 +1257,13 @@ open class MainActivity : ComponentActivity() {
                                     route = Screen.Library.route,
                                     label = strNavLibrary,
                                     iconRes = R.raw.sidebar_library
+                                )
+                            )
+                            add(
+                                DrawerItem(
+                                    route = Screen.Inbox.route,
+                                    label = if (inboxBadgeCount > 0) "$strNavInbox ($inboxBadgeCount)" else strNavInbox,
+                                    icon = Icons.Default.Notifications
                                 )
                             )
                             if (!hideCalendar) {

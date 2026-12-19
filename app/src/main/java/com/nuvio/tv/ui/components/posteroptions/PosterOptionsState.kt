@@ -24,5 +24,12 @@ data class PosterOptionsState(
     val listPickerMembership: Map<String, Boolean> = emptyMap(),
     val listPickerPending: Boolean = false,
     val listPickerError: String? = null,
-    val removalConfirmations: List<TrackingMembershipRemovalConfirmation> = emptyList()
+    val removalConfirmations: List<TrackingMembershipRemovalConfirmation> = emptyList(),
+    // CineX: Recommend to... picker
+    val recommendPickerActive: Boolean = false,
+    val recommendPickerTitle: String? = null,
+    val recommendPickerRecipients: List<com.nuvio.tv.core.shares.GrantedRecipientDto> = emptyList(),
+    val recommendPickerPending: Boolean = false,
+    val recommendPickerError: String? = null,
+    val recommendPickerSentRecipientId: String? = null
 )

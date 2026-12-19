@@ -109,6 +109,8 @@ class HomeViewModel @Inject constructor(
     internal val recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository,
     internal val featureAvailabilityManager: com.nuvio.tv.core.feature.FeatureAvailabilityManager,
     internal val homeCatalogSettingsSyncService: com.nuvio.tv.core.sync.HomeCatalogSettingsSyncService,
+    // CineX: only for the "Recommend to..." picker on home posters.
+    val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     internal val metaPreviewEnricher: MetaPreviewEnricher = MetaPreviewEnricher(
         tmdbService,
         tmdbMetadataService,
@@ -444,6 +446,7 @@ class HomeViewModel @Inject constructor(
         // previous session's hero backdrop (the nav session end resets it too). Home -> Details ->
         // Back keeps this ViewModel, and the seed.
         HeroBackdropState.reset()
+        posterOptions.bind(viewModelScope)
         observeRecoRows()
         viewModelScope.launch {
             profileManager.activeProfileId.collectLatest { refreshSavedRowOrder() }

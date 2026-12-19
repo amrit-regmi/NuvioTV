@@ -3672,4 +3672,26 @@
     <string name="stream_download_stop">Stop</string>
     <string name="stream_download_stream_now">Stream</string>
     <string name="stream_queued_toast">Stream queued for download. Check back soon.</string>
+    <!-- CineX: shares / inbox -->
+    <string name="nav_inbox">Inbox</string>
+    <string name="poster_options_error_load_recipients_failed">Failed to load recipients</string>
+    <string name="poster_options_error_send_recommendation_failed">Failed to send recommendation</string>
+    <string name="account_receive_recommendations_title">Receive recommendations from</string>
+    <string name="account_receive_recommendations_add">Add</string>
+    <string name="account_receive_recommendations_empty">No one yet. Add someone to receive recommendations from them.</string>
+    <string name="account_receive_recommendations_edit_alias">Edit alias</string>
+    <string name="account_receive_recommendations_pending">Pending (%1$d)</string>
+    <string name="account_roster_picker_subtitle">Pick someone to ask for recommendations</string>
+    <string name="account_roster_picker_filter_placeholder">Filter by name</string>
+    <string name="account_roster_picker_empty">No one else found.</string>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_empty">Nothing here yet.</string>
+    <string name="inbox_share_recommends">%1$s recommends this</string>
+    <string name="inbox_add_to_watchlist">Add to Watchlist</string>
+    <string name="inbox_dismiss">Dismiss</string>
+    <string name="inbox_permission_request">%1$s wants to receive recommendations from you</string>
+    <string name="inbox_allow">Allow</string>
+    <string name="inbox_deny">Deny</string>
+    <string name="poster_options_recommend_to">Recommend to…</string>
+    <string name="poster_options_recommend_no_recipients">No one has allowed you to send recommendations yet. Add this in Settings → Receive recommendations from.</string>
 </resources>

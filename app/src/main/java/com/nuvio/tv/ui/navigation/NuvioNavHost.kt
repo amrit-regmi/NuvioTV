@@ -1401,6 +1401,7 @@ private fun PlaybackNavHost(
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onNavigateToAddons = { navController.navigate(Screen.AddonManager.route) },
                 onNavigateToBuiltInProviders = { navController.navigate(Screen.BuiltInProviders.route) },
+                onNavigateToReceiveRecommendations = { navController.navigate(Screen.ReceiveRecommendations.route) },
                 onNavigateToPlugins = { navController.navigate(Screen.Plugins.route) },
                 onNavigateToCatalogOrder = { navController.navigate(Screen.CatalogOrder.route) },
                 onNavigateToCollections = { navController.navigate(Screen.Collections.route) },
@@ -1486,6 +1487,18 @@ private fun PlaybackNavHost(
 
         composable(Screen.LicensesAttributions.route) {
             LicensesAttributionsScreen(
+                onBackPress = { navController.popBackStack() }
+            )
+        }
+
+        rootComposable(Screen.Inbox.route) {
+            com.nuvio.tv.ui.screens.inbox.InboxScreen(
+                onBackPress = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.ReceiveRecommendations.route) {
+            com.nuvio.tv.ui.screens.settings.ReceiveRecommendationsScreen(
                 onBackPress = { navController.popBackStack() }
             )
         }
