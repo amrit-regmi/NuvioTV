@@ -265,3 +265,20 @@ data class MetaReleaseDate(
     val releaseDate: String? = null,
     val type: Int? = null
 )
+
+// CineX: per-title stream availability from our backend.
+enum class StreamStatus {
+    UNKNOWN,     // not yet checked
+    INSTANT,     // cached in Torbox, ready to play
+    QUEUEABLE,   // known torrent, can be added to Torbox
+    UNAVAILABLE; // no known hashes
+
+    companion object {
+        fun fromString(s: String?): StreamStatus = when (s?.lowercase()) {
+            "instant"     -> INSTANT
+            "queueable"   -> QUEUEABLE
+            "unavailable" -> UNAVAILABLE
+            else          -> UNKNOWN
+        }
+    }
+}
