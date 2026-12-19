@@ -90,6 +90,7 @@ private val CLASSIC_IMMERSIVE_FADE_DISTANCE = 180.dp
 @Composable
 fun ClassicHomeContent(
     uiState: HomeUiState,
+    onCwItemFocused: (Int) -> Unit = {}, // CineX
     posterCardStyle: PosterCardStyle,
     focusState: HomeScreenFocusState,
     trailerPreviewUrls: Map<String, String>,
@@ -238,6 +239,12 @@ fun ClassicHomeContent(
     // Disabled when content doesn't have focus (e.g. sidebar is open).
     val contentHasFocus = remember { mutableStateOf(false) }
     val cwFocusedIndex = remember { mutableIntStateOf(-1) }
+
+    // CineX: report Continue Watching focus so the VM can pre-warm streams around it.
+    val onCwItemFocusedUpdated = androidx.compose.runtime.rememberUpdatedState(onCwItemFocused)
+    LaunchedEffect(Unit) {
+        snapshotFlow { cwFocusedIndex.intValue }.collect { if (it >= 0) onCwItemFocusedUpdated.value(it) }
+    }
     // Observable version of currentFocusSnapshot.rowKey/itemIndex so BackHandler
     // tracks row/item focus via derivedStateOf without recomposing ClassicHomeContent.
     val activeRowKeyState = remember { mutableStateOf<String?>(null) }

@@ -537,6 +537,7 @@ private fun ClassicHomeRoute(
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     ClassicHomeContent(
         uiState = uiState,
+        onCwItemFocused = remember(viewModel) { { index: Int -> viewModel.onCwItemFocused(index) } },
         posterCardStyle = posterCardStyle,
         focusState = focusState,
         scrollToTopTrigger = scrollToTopTrigger,
@@ -755,6 +756,7 @@ private fun ModernHomeRoute(
     }
     ModernHomeContent(
         uiState = projectedModernUiState,
+        onCwItemFocused = remember(viewModel) { { index: Int -> viewModel.onCwItemFocused(index) } },
         modernPresentation = modernPresentation,
         focusState = focusState,
         scrollToTopTrigger = scrollToTopTrigger,

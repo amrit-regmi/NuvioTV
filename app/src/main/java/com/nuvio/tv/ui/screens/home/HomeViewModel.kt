@@ -111,6 +111,8 @@ class HomeViewModel @Inject constructor(
     internal val homeCatalogSettingsSyncService: com.nuvio.tv.core.sync.HomeCatalogSettingsSyncService,
     // CineX: only for the "Recommend to..." picker on home posters.
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
+    // CineX: pre-warm streams around the focused Continue Watching card.
+    private val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer,
     internal val metaPreviewEnricher: MetaPreviewEnricher = MetaPreviewEnricher(
         tmdbService,
         tmdbMetadataService,
@@ -441,6 +443,56 @@ class HomeViewModel @Inject constructor(
     val trailerPreviewAudioUrls: Map<String, String>
         get() = trailerPreviewAudioUrlsState
 
+    // ---- CineX: Continue Watching stream pre-warm (1.2.x) ----
+    private val _cwFocusedItemIndex = MutableStateFlow(0)
+
+    /** Called by the home layouts when a Continue Watching card gains focus. */
+    fun onCwItemFocused(index: Int) {
+        _cwFocusedItemIndex.value = index
+    }
+
+    private fun warmCwItem(item: ContinueWatchingItem?) {
+        when (item) {
+            is ContinueWatchingItem.NextUp -> streamWarmer.warm(item.info.contentType, item.info.videoId)
+            is ContinueWatchingItem.InProgress -> streamWarmer.warm(
+                item.progress.contentType,
+                item.progress.videoId,
+                resumePositionMs = item.progress.position,
+                durationMs = item.progress.duration
+            )
+            else -> Unit
+        }
+    }
+
+    /** Warms the focused card and its neighbours (2 s apart): once when CW first fills, then on focus moves. */
+    private fun warmCwWindow(focusIdx: Int) {
+        val items = _uiState.value.continueWatchingItems
+        if (items.isEmpty()) return
+        val window = listOf(
+            (focusIdx - 1).coerceAtLeast(0),
+            focusIdx.coerceIn(0, items.lastIndex),
+            (focusIdx + 1).coerceAtMost(items.lastIndex)
+        ).distinct()
+        viewModelScope.launch {
+            window.forEachIndexed { i, idx ->
+                if (i > 0) delay(2_000L)
+                warmCwItem(items.getOrNull(idx))
+            }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun observeContinueWatchingWarm() {
+        viewModelScope.launch {
+            _uiState.map { it.continueWatchingItems.isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { hasItems -> if (hasItems) warmCwWindow(_cwFocusedItemIndex.value) }
+        }
+        viewModelScope.launch {
+            _cwFocusedItemIndex.debounce(400L).distinctUntilChanged().collect { warmCwWindow(it) }
+        }
+    }
+
     init {
         // Each Home session, including the one a profile switch starts, begins without the
         // previous session's hero backdrop (the nav session end resets it too). Home -> Details ->
@@ -448,6 +500,7 @@ class HomeViewModel @Inject constructor(
         HeroBackdropState.reset()
         posterOptions.bind(viewModelScope)
         observeRecoRows()
+        observeContinueWatchingWarm()
         viewModelScope.launch {
             profileManager.activeProfileId.collectLatest { refreshSavedRowOrder() }
         }

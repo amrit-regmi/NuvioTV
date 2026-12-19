@@ -116,6 +116,7 @@ internal fun findRelocatedItemIndex(
 @Composable
 fun ModernHomeContent(
     uiState: HomeUiState,
+    onCwItemFocused: (Int) -> Unit = {}, // CineX
     modernPresentation: ModernHomePresentationState = ModernHomePresentationState(),
     focusState: HomeScreenFocusState,
     // Taken as State: enrichment changes on most focus moves, and taking the values as
@@ -260,6 +261,12 @@ fun ModernHomeContent(
     val restoredFromSavedState = remember { mutableStateOf(false) }
     val optionsItem = remember { mutableStateOf<ContinueWatchingItem?>(null) }
     val lastFocusedContinueWatchingIndex = remember { mutableIntStateOf(-1) }
+
+    // CineX: report Continue Watching focus so the VM can pre-warm streams around it.
+    val onCwItemFocusedUpdated = androidx.compose.runtime.rememberUpdatedState(onCwItemFocused)
+    LaunchedEffect(Unit) {
+        snapshotFlow { lastFocusedContinueWatchingIndex.intValue }.collect { if (it >= 0) onCwItemFocusedUpdated.value(it) }
+    }
     val lastHeroNavigationAtMs = remember { mutableLongStateOf(0L) }
     val heroFocusSettleDelayMs = remember { mutableLongStateOf(MODERN_HERO_FOCUS_DEBOUNCE_MS) }
     val isFastScrolling = remember { mutableStateOf(false) }
