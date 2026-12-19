@@ -284,7 +284,7 @@ android {
             buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${devProperties.getProperty("PREMIUMIZE_CLIENT_ID", localProperties.getProperty("PREMIUMIZE_CLIENT_ID", ""))}\"")
             buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
             // CineX backend (single source of truth for the reco/taste-engine host)
-            buildConfigField("String", "RECO_API_BASE_URL", "\"${localProperties.getProperty("RECO_API_BASE_URL", "https://hamrocinema.regmig.com")}\"")
+            buildConfigField("String", "RECO_API_BASE_URL", "\"${if (cinexBeta) cinexAccountsHost else localProperties.getProperty("RECO_API_BASE_URL", "https://hamrocinema.regmig.com")}\"")
             buildConfigField("String", "CATALOG_ADDON_BASE_URL", "\"${localProperties.getProperty("CATALOG_ADDON_BASE_URL", "")}\"")
         }
         release {
@@ -321,7 +321,7 @@ android {
             buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
             buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
             // CineX backend (single source of truth for the reco/taste-engine host)
-            buildConfigField("String", "RECO_API_BASE_URL", "\"${localProperties.getProperty("RECO_API_BASE_URL", "https://hamrocinema.regmig.com")}\"")
+            buildConfigField("String", "RECO_API_BASE_URL", "\"${if (cinexBeta) cinexAccountsHost else localProperties.getProperty("RECO_API_BASE_URL", "https://hamrocinema.regmig.com")}\"")
             buildConfigField("String", "CATALOG_ADDON_BASE_URL", "\"${localProperties.getProperty("CATALOG_ADDON_BASE_URL", "")}\"")
         }
         create("benchmark") {
