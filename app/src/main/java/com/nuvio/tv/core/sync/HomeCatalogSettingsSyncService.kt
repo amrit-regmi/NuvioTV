@@ -238,14 +238,25 @@ class HomeCatalogSettingsSyncService @Inject constructor(
         )
     }.getOrNull()
 
-    private fun mergedSharedPayloadJson(
+    private suspend fun mergedSharedPayloadJson(
         syncScope: HomeCatalogSyncScope,
         payload: SyncHomeCatalogPayload
     ): JsonObject {
         val localJson = json.encodeToJsonElement(SyncHomeCatalogPayload.serializer(), payload).jsonObject
-        val remoteJson = cachedSharedSettings
-            ?.takeIf { cached -> cached.scope == syncScope }
-            ?.settingsJson
+        // CineX: the management dashboard writes its own keys (rowOrder, useRecommendations,
+        // useBuiltinCatalog, ...) into this same blob. Read it fresh before every push so a push
+        // never drops or rolls back those keys (the cache is missing before the first pull and
+        // stale after a dashboard edit). The cache is only the fallback when the read fails.
+        val remoteJson = runCatching { fetchRemoteBlob(syncScope.profileId)?.settingsJson }
+            .getOrElse { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                // No fresh copy and no cached copy: fail the push rather than overwrite the
+                // dashboard's keys with nothing.
+                val cached = cachedSharedSettings?.takeIf { cached -> cached.scope == syncScope }?.settingsJson
+                    ?: throw error
+                Log.w(TAG, "Fresh remote read before push failed; using cached blob", error)
+                cached
+            }
         return mergeHomeCatalogSettingsJson(remoteJson, localJson)
     }
 
