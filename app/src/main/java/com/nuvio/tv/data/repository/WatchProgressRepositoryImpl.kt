@@ -148,6 +148,8 @@ class WatchProgressRepositoryImpl(
     private val serverWatched: ServerWatched,
     private val addonEventDispatcher: AddonEventDispatcher,
     syncDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    // CineX: watched events for our backend's taste engine (null in tests).
+    private val recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository? = null,
 ) : WatchProgressRepository {
     @Inject
     constructor(
@@ -166,6 +168,7 @@ class WatchProgressRepositoryImpl(
         mutationStore: WatchStateMutationStore,
         serverWatched: ServerWatched,
         addonEventDispatcher: AddonEventDispatcher,
+        recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository,
     ) : this(
         watchProgressPreferences = watchProgressPreferences,
         traktSettingsDataStore = traktSettingsDataStore,
@@ -182,7 +185,8 @@ class WatchProgressRepositoryImpl(
         mutationStore = mutationStore,
         serverWatched = serverWatched,
         addonEventDispatcher = addonEventDispatcher,
-        syncDispatcher = Dispatchers.IO
+        syncDispatcher = Dispatchers.IO,
+        recommendationRepository = recommendationRepository
     )
 
     companion object {
@@ -971,6 +975,28 @@ class WatchProgressRepositoryImpl(
             if (profileManager.activeProfileId.value == profileId) {
                 optimisticContinueWatchingUpdates.tryEmit(progress)
             }
+        }
+
+        maybeReportWatchEvent(progress, profileId, syncRemote)
+    }
+
+    // CineX: tell our backend's taste engine about a (>= 80 %) watch of a TMDB-id title (1.2.x).
+    private fun maybeReportWatchEvent(progress: WatchProgress, profileId: Int, syncRemote: Boolean) {
+        val reco = recommendationRepository ?: return
+        if (!syncRemote) return
+        if (com.nuvio.tv.BuildConfig.RECO_MODE != "private") return
+        if (!authManager.isAuthenticated) return
+        val tmdbId = progress.contentId.removePrefix("tmdb:").toIntOrNull() ?: return
+        val fraction = if (progress.duration > 0L) {
+            progress.position.toFloat() / progress.duration.toFloat()
+        } else {
+            progress.progressPercent?.div(100f) ?: 0f
+        }
+        if (fraction < 0.8f) return
+        val kind = if (progress.contentType.lowercase() in setOf("series", "tv")) "tv" else "movie"
+        val token = authManager.currentAccessToken() ?: return
+        syncScope.launch(NonCancellable) {
+            reco.reportWatched(token, tmdbId, kind, fraction, profileId.toString(), progress.season, progress.episode)
         }
     }
 
