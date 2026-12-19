@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.sync.Mutex
@@ -43,6 +44,14 @@ class ProfileManager internal constructor(
 
     companion object {
         const val MAX_PROFILES = 6
+
+        /**
+         * CineX: synchronous snapshot of the active profile id, for OkHttp interceptors and other
+         * non-suspending callers (X-Profile-Id to our backend). Kept in step with [activeProfileId].
+         */
+        @Volatile
+        var currentProfileId: Int = 1
+            internal set
     }
 
     /**
@@ -62,6 +71,7 @@ class ProfileManager internal constructor(
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     val activeProfileId: StateFlow<Int> = profileDataStore.activeProfileId
+        .onEach { currentProfileId = it }
         .stateIn(scope, SharingStarted.Eagerly, 1)
 
     /**

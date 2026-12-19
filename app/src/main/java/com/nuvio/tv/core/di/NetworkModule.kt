@@ -99,7 +99,13 @@ object NetworkModule {
     /** Validating client for fixed first-party endpoints. Addon URLs use `addonPermissive`. */
     @Provides
     @Singleton
-    fun provideOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
+    fun provideOkHttpClient(
+        @ApplicationContext context: Context,
+        // CineX: Lazy to avoid Hilt cycles (the Supabase client is built on this OkHttpClient).
+        recoAuthTokenProvider: dagger.Lazy<com.nuvio.tv.core.reco.RecoAuthTokenProvider>,
+        serverHealthNotifier: dagger.Lazy<com.nuvio.tv.core.network.ServerHealthNotifier>,
+        deviceProfileDataStore: dagger.Lazy<com.nuvio.tv.data.local.DeviceProfileDataStore>,
+    ): OkHttpClient {
         return OkHttpClient.Builder()
             .dns(IPv4FirstDns())
             .socketFactory(NoDelaySocketFactory)
@@ -109,12 +115,24 @@ object NetworkModule {
             .readTimeout(60, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val version = BuildConfig.VERSION_NAME.ifBlank { "dev" }
-                val request = chain.request().newBuilder()
+                val original = chain.request()
+                val builder = original.newBuilder()
                     .header("User-Agent", "Nuvio/$version")
                     .header("Accept-Language", buildAcceptLanguageHeader())
-                    .build()
-                chain.proceed(request)
+                // CineX: profile + device ids go to OUR backend only (never to third-party hosts).
+                if (original.url.host.equals(com.nuvio.tv.core.reco.RecoBackend.host, ignoreCase = true)) {
+                    builder.header("X-Profile-Id", com.nuvio.tv.core.profile.ProfileManager.currentProfileId.toString())
+                    builder.header("X-Device-Id", deviceProfileDataStore.get().getOrCreateDeviceId())
+                }
+                chain.proceed(builder.build())
             }
+            // CineX: account bearer token on requests to our backend host only.
+            .addInterceptor(
+                com.nuvio.tv.core.reco.RecoAuthInterceptor(
+                    tokenProvider = { recoAuthTokenProvider.get() },
+                    serverHealthNotifier = { serverHealthNotifier.get() }
+                )
+            )
             .addInterceptor(SentryNetworkBreadcrumbInterceptor())
             // Prevent OkHttp from caching error responses (4xx/5xx).
             .addNetworkInterceptor { chain ->
@@ -147,18 +165,10 @@ object NetworkModule {
         @ApplicationContext context: Context,
         okHttpClient: OkHttpClient
     ): OkHttpClient {
-        val trustAllManager = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
-        val sslContext = SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf<TrustManager>(trustAllManager), SecureRandom())
-        }
+        // CineX: no trust-all TLS. Addon traffic includes our own catalog addon, which carries the
+        // account bearer token (RecoAuthInterceptor on the shared client); all our hosts have valid certs.
         return okHttpClient.newBuilder()
             .cache(Cache(File(context.cacheDir, "addon_http_cache"), 50L * 1024 * 1024))
-            .sslSocketFactory(sslContext.socketFactory, trustAllManager)
-            .hostnameVerifier { _, _ -> true }
             .build()
     }
 
@@ -314,8 +324,9 @@ object NetworkModule {
     @Singleton
     @Named("tmdb")
     fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+        // CineX: TMDB through our backend proxy (drop-in for api.themoviedb.org/3/; the server adds the key).
         Retrofit.Builder()
-            .baseUrl("https://api.themoviedb.org/3/")
+            .baseUrl(com.nuvio.tv.core.reco.RecoBackend.tmdbProxyBaseUrl)
             .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
@@ -391,6 +402,21 @@ object NetworkModule {
     @Singleton
     fun providePremiumizeApi(@Named("premiumize") retrofit: Retrofit): PremiumizeApi =
         retrofit.create(PremiumizeApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("catalogAddon")
+    fun provideCatalogAddonRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(com.nuvio.tv.core.reco.RecoBackend.catalogAddonBaseUrl)
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideCatalogAddonApi(@Named("catalogAddon") retrofit: Retrofit): com.nuvio.tv.data.remote.api.CatalogAddonApi =
+        retrofit.create(com.nuvio.tv.data.remote.api.CatalogAddonApi::class.java)
 
     @Provides
     @Singleton

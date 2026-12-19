@@ -69,6 +69,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var plexArtworkSigner: Lazy<PlexArtworkSigner>
     @Inject lateinit var siloArtworkRefresher: Lazy<SiloArtworkRefresher>
     @Inject lateinit var homeCatalogPrefetcher: Lazy<HomeCatalogPrefetcher>
+    // CineX: account bearer token on image requests to our backend host (posters/backdrops proxy).
+    @Inject lateinit var recoAuthTokenProvider: Lazy<com.nuvio.tv.core.reco.RecoAuthTokenProvider>
 
     private val appStartupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val deferredServicesStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -115,6 +117,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
+        // CineX: apply the backend-URL override before anything builds a network client.
+        com.nuvio.tv.core.reco.RecoBackend.init(this)
         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
         MemoryBudget.init(this)
         super.onCreate()
@@ -158,6 +162,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 .callTimeout(8, TimeUnit.SECONDS)
                 .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
                 .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+                .addInterceptor(com.nuvio.tv.core.reco.RecoAuthInterceptor({ recoAuthTokenProvider.get() }))
                 .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher.get() else null }))
                 .addInterceptor { chain ->
                     try {

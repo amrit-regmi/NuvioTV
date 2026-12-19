@@ -558,7 +558,8 @@ fun AdvancedSettingsContent(
             }
         }
 
-        item(key = "playback_issue_reports") {
+        // CineX: no crash or playback reports to third parties.
+        if (com.nuvio.tv.core.build.CineXFeatures.CRASH_REPORTING) item(key = "playback_issue_reports") {
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.advanced_section_diagnostics)

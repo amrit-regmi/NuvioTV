@@ -33,7 +33,9 @@ internal fun visibleSettingsCategories(
     when (category) {
         SettingsCategory.ACCOUNT,
         SettingsCategory.PROFILES -> isPrimaryProfile
-        SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
+        SettingsCategory.WATCH_PARTY -> com.nuvio.tv.core.build.CineXFeatures.WATCH_PARTY && isWatchPartyAvailable
+        SettingsCategory.INTEGRATION -> com.nuvio.tv.core.build.CineXFeatures.INTEGRATIONS_SETTINGS
+        SettingsCategory.TRACKING -> com.nuvio.tv.core.build.CineXFeatures.THIRD_PARTY_TRACKERS
         SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
         SettingsCategory.EXPERIENCE -> false
         else -> true

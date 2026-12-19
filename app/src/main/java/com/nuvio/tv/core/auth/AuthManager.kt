@@ -390,7 +390,7 @@ class AuthManager @Inject constructor(
                 headers = supabaseHeaders(),
                 body = payload
             ).body
-            val result = json.decodeFromString<TvLoginExchangeResult>(body)
+            val result = decodeExchangeResult(body)
             Log.d(TAG, "Supabase session refresh token response tokenType=${result.tokenType ?: "-"} expiresIn=${result.expiresIn ?: "-"} accessTokenPresent=${result.accessToken.isNotBlank()} refreshTokenPresent=${result.refreshToken.isNotBlank()}")
             auth.importTokenResponse(result)
             SessionRefreshOutcome(SessionRefreshResult.REFRESHED)
@@ -587,7 +587,7 @@ class AuthManager @Inject constructor(
                 headers = supabaseHeaders(),
                 body = payload
             ).body
-            val result = json.decodeFromString<TvLoginExchangeResult>(body)
+            val result = decodeExchangeResult(body)
             Log.d(TAG, "$trace exchangeTvLoginSession decoded tokenType=${result.tokenType ?: "-"} expiresIn=${result.expiresIn ?: "-"} accessTokenPresent=${result.accessToken.isNotBlank()} refreshTokenPresent=${result.refreshToken.isNotBlank()}")
             auth.importTokenResponse(result)
             Log.d(TAG, "$trace exchangeTvLoginSession imported auth token elapsedMs=${SystemClock.elapsedRealtime() - startedAtMs}")
@@ -684,6 +684,14 @@ class AuthManager @Inject constructor(
         if (primary.equals(fallback, ignoreCase = true)) return null
         return "$fallback$endpoint"
     }
+
+    /** CineX: our tv-logins-exchange returns a one-element array; upstream's returns an object. */
+    private fun decodeExchangeResult(body: String): TvLoginExchangeResult =
+        if (body.trimStart().startsWith("[")) {
+            json.decodeFromString<List<TvLoginExchangeResult>>(body).first()
+        } else {
+            json.decodeFromString<TvLoginExchangeResult>(body)
+        }
 
     private fun supabaseHeaders(accessToken: String? = null): Map<String, String> =
         buildMap {

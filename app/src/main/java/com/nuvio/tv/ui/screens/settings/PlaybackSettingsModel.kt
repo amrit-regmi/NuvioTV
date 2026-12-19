@@ -38,7 +38,8 @@ internal enum class PlaybackSection(
 
 internal fun visiblePlaybackSections(settings: PlayerSettings): List<PlaybackSection> =
     PlaybackSection.entries.filter { section ->
-        section != PlaybackSection.BUFFER_NETWORK || settings.usesExoPlayerEngine
+        (section != PlaybackSection.BUFFER_NETWORK || settings.usesExoPlayerEngine) &&
+            (section != PlaybackSection.P2P || com.nuvio.tv.core.build.CineXFeatures.P2P_ENGINE)
     }
 
 internal val PlayerSettings.usesExoPlayerEngine: Boolean

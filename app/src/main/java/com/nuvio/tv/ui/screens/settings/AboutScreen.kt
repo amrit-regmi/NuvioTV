@@ -145,7 +145,8 @@ fun AboutSettingsContent(
                                 UpdateChannelSettings(initialFocusRequester, modifier = firstRowModifier)
                             }
 
-                            SettingsActionRow(
+                            // CineX: nuvio.tv privacy policy does not apply
+                            if (com.nuvio.tv.core.build.CineXFeatures.SUPPORTERS) SettingsActionRow(
                                 title = stringResource(R.string.about_privacy_policy),
                                 subtitle = stringResource(R.string.about_privacy_policy_subtitle),
                                 trailingIcon = Icons.AutoMirrored.Filled.OpenInNew,
