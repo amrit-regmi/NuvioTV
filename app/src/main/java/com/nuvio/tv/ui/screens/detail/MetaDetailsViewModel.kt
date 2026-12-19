@@ -142,8 +142,12 @@ class MetaDetailsViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val simklSyncRepository: com.nuvio.tv.data.simkl.SimklSyncRepository,
     private val simklTrackingHistoryWriter: com.nuvio.tv.data.simkl.SimklTrackingHistoryWriter,
+    // CineX: fetch streams (and ask our backend to pre-resolve) while the user reads the page.
+    private val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer,
+    private val catalogAddonApi: com.nuvio.tv.data.remote.api.CatalogAddonApi,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+    private val prewarmedKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val itemId: String = savedStateHandle["itemId"] ?: ""
     private val isServerItem = ServerItemRef.isServerId(itemId)
     private val itemType: String = savedStateHandle["itemType"] ?: ""
@@ -377,6 +381,41 @@ class MetaDetailsViewModel @Inject constructor(
                     showTrailerControls = showControls,
                     hideLogoDuringTrailer = hideLogo
                 )
+            }
+        }
+    }
+
+    // ---- CineX: stream warm-up on details open (1.2.x) ----
+    private fun warmStreams(meta: Meta?, nextToWatch: NextToWatch) {
+        val targetMeta = meta ?: return
+        val type = targetMeta.apiType.takeIf { it.isNotBlank() } ?: return
+        val isSeries = type.equals("series", ignoreCase = true) || type.equals("tv", ignoreCase = true)
+        val videoId = (if (isSeries) nextToWatch.nextVideoId else targetMeta.id)
+            ?.takeIf { it.isNotBlank() } ?: return
+        prewarmOnDetailsOpen(type, videoId)
+        streamWarmer.warm(type, videoId)
+    }
+
+    /**
+     * Best-effort POST {backend}/catalog-addon/prewarm/{type}/{id}: the backend pre-resolves cached
+     * candidates (never starts downloads). On success the warm stream list is refreshed so new
+     * cache states show. Once per title per screen.
+     */
+    private fun prewarmOnDetailsOpen(rawType: String, videoId: String) {
+        val isSeries = rawType.equals("series", ignoreCase = true) || rawType.equals("tv", ignoreCase = true)
+        val type = if (isSeries) "series" else "movie"
+        val id = videoId.trim().takeIf { it.isNotBlank() } ?: return
+        if (!prewarmedKeys.add("$type/$id")) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (catalogAddonApi.prewarm(type, id, null).isSuccessful) {
+                    streamWarmer.evictStreamsForVideo(type, id)
+                    streamWarmer.warm(type, id)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(TAG, "Prewarm $type/$id failed (best-effort): ${e.message}")
             }
         }
     }
@@ -1182,6 +1221,7 @@ class MetaDetailsViewModel @Inject constructor(
         val watchedEpisodes = watchedDeferred.await()
         val precomputedNextToWatch = computeNextToWatch(enriched, progressMap, watchedEpisodes)
         updateNextToWatch(precomputedNextToWatch)
+        warmStreams(enriched, precomputedNextToWatch)
     }
 
     private fun NextToWatch.resolveForMeta(meta: Meta): NextToWatch? {
@@ -2036,6 +2076,7 @@ class MetaDetailsViewModel @Inject constructor(
         nextToWatchJob = viewModelScope.launch {
             val nextToWatch = computeNextToWatch(meta, progressMap, watchedEpisodes)
             updateNextToWatch(nextToWatch)
+            warmStreams(meta, nextToWatch)
         }
     }
 

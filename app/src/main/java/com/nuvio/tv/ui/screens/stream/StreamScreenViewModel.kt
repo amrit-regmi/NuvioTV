@@ -98,6 +98,7 @@ class StreamScreenViewModel @Inject constructor(
     private val trackingScrobbleCoordinator: TrackingScrobbleCoordinator,
     private val directDebridResolver: DirectDebridResolver,
     private val debridDownloadManager: com.nuvio.tv.core.debrid.DebridDownloadManager,
+    private val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer,
     private val directDebridStreamPreparer: DirectDebridStreamPreparer,
     private val debridStreamPresentation: DebridStreamPresentation,
     private val youTubeStreamResolver: YouTubeStreamResolver,
@@ -1552,7 +1553,10 @@ class StreamScreenViewModel @Inject constructor(
         }
 
         val basePlaybackInfo = getStreamForPlayback(stream)
-        var result = directDebridResolver.resolve(stream, season, episode, skipPlayableCheck = skipQueueCheck)
+        // CineX: reuse a link the stream warmer already resolved (within its TTL) - skips TorBox.
+        var result: DirectDebridResolveResult = streamWarmer.getCachedResolveResult(stream)
+            ?.also { Log.d(TAG, "resolveStreamForPlayback: using prewarmed link") }
+            ?: directDebridResolver.resolve(stream, season, episode, skipPlayableCheck = skipQueueCheck)
         if (result == DirectDebridResolveResult.Stale) {
             // CineX: the stored torrent id may have been pruned; resolve once more from scratch.
             Log.d(TAG, "resolveStreamForPlayback: stale - one fresh re-resolve")

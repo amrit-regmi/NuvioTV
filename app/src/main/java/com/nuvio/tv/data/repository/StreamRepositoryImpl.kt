@@ -71,7 +71,11 @@ class StreamRepositoryImpl @Inject constructor(
     private val localDebridAvailabilityService: LocalDebridAvailabilityService,
     private val usenetSourceSettings: UsenetSourceSettings,
     private val builtInUsenetService: BuiltInUsenetService,
-    private val serverStreams: ServerStreams
+    private val serverStreams: ServerStreams,
+    // CineX: warm stream cache, backend scrape signal, device profile for backend filtering.
+    private val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer,
+    private val onDemandScrapeTracker: com.nuvio.tv.core.stream.OnDemandScrapeTracker,
+    private val deviceProfileDataStore: com.nuvio.tv.data.local.DeviceProfileDataStore
 ) : StreamRepository {
     private val streamSearchSessions = StreamSearchSessionCache()
     private val localPluginSearchPaused = MutableStateFlow(false)
@@ -773,7 +777,16 @@ class StreamRepositoryImpl @Inject constructor(
         val baseQuery = if (queryStart >= 0) cleanBaseUrl.substring(queryStart) else ""
         val encodedType = encodePathSegment(type)
         val encodedVideoId = encodePathSegment(videoId)
-        val streamUrl = "$basePath/stream/$encodedType/$encodedVideoId.json$baseQuery"
+        // CineX: our backend filters/sorts streams for this TV's device profile.
+        val isBackendAddon = runCatching { java.net.URI(basePath).host }.getOrNull()
+            ?.equals(com.nuvio.tv.core.reco.RecoBackend.host, ignoreCase = true) == true
+        val streamUrl = if (isBackendAddon) {
+            val profileId = deviceProfileDataStore.selectedProfileId.first()
+            val profileParam = if (baseQuery.isEmpty()) "?profile=$profileId" else "&profile=$profileId"
+            "$basePath/stream/$encodedType/$encodedVideoId.json$baseQuery$profileParam"
+        } else {
+            "$basePath/stream/$encodedType/$encodedVideoId.json$baseQuery"
+        }
         Log.d(TAG, "Fetching streams type=$type videoId=$videoId url=$streamUrl")
 
         // Display info comes from the installed addon the caller already holds. Calling
@@ -783,12 +796,22 @@ class StreamRepositoryImpl @Inject constructor(
         val addonName = addon.displayName
         val addonLogo = addon.logo
 
+        // CineX: streams fetched ahead of time (detail page / home) are reused here.
+        streamWarmer.awaitWarm(addon.baseUrl, type, videoId)?.let { cached ->
+            Log.d(TAG, "Stream warm hit addon=$addonName count=${cached.size} type=$type videoId=$videoId")
+            return NetworkResult.Success(cached)
+        }
+
         return when (val result = safeApiCall(context) { api.getStreams(streamUrl) }) {
             is NetworkResult.Success -> {
                 val streams = result.data.streams?.map { 
                     it.toDomain(addonName, addonLogo) 
                 } ?: emptyList()
                 Log.d(TAG, "Streams success addon=$addonName count=${streams.size} url=$streamUrl")
+                if (isBackendAddon) {
+                    // Backend: empty + notice.retry = a scrape is running; the stream screen polls.
+                    onDemandScrapeTracker.record(type, videoId, streams.isEmpty() && result.data.notice?.retry == true)
+                }
                 NetworkResult.Success(streams)
             }
             is NetworkResult.Error -> {
