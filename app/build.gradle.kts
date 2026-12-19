@@ -144,6 +144,10 @@ if (missingReleaseSigningKeys.isNotEmpty() && !useDebugReleaseSigning &&
 // CineX: host that serves the account database and its QR login pages (/link, /tv-login).
 // Override with CINEX_ACCOUNTS_HOST in local.properties / CI config at cutover.
 val cinexAccountsHost: String = (localProperties.getProperty("CINEX_ACCOUNTS_HOST") ?: "https://hamrocinema.regmig.com").trimEnd('/')
+// CineX Beta: `-PcinexBeta=true` (or CINEX_BETA=true in local.properties) builds a side-by-side
+// test app: own package, "CineX Beta" name + BETA banner, no in-app updater.
+val cinexBeta: Boolean = (project.findProperty("cinexBeta")?.toString()
+    ?: localProperties.getProperty("CINEX_BETA") ?: "false").toBoolean()
 
 android {
     namespace = "com.nuvio.tv"
@@ -206,10 +210,11 @@ android {
     productFlavors {
         create("full") {
             dimension = "distribution"
-            applicationId = "com.netflix.ninjax.tv"
+            applicationId = if (cinexBeta) "com.netflix.ninjax.tv.beta" else "com.netflix.ninjax.tv"
+            buildConfigField("boolean", "CINEX_BETA", cinexBeta.toString())
             buildConfigField("String", "RECO_MODE", "\"private\"")
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", (!cinexBeta).toString())
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -226,6 +231,11 @@ android {
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_CUSTOM_SERVER_CONNECTIONS_ENABLED", "false")
         }
+    }
+
+    // CineX Beta: name + banner overrides for the full flavor only.
+    if (cinexBeta) {
+        sourceSets.getByName("full").res.srcDir("src/cinexBeta/res")
     }
 
     if (enableDoviNative) {

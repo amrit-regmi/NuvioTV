@@ -49,14 +49,34 @@ jobs:
           } >> local.properties
           printf '\n%s\n' "$APP_CONFIG_PROPERTIES" >> local.properties
 
-      - name: Build Full release APKs
-        run: ./gradlew :app:assembleFullRelease --no-daemon --stacktrace
+      # CineX: plain pushes only compile (errors in a few minutes). A head commit message with
+      # [beta-apk] (or a manual run) builds the side-by-side "CineX Beta" release APKs.
+      - name: Decide build kind
+        id: kind
+        env:
+          HEAD_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || printf '%s' "$HEAD_MSG" | grep -qF '[beta-apk]'; then
+            echo "apk=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "apk=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compile (Kotlin, full release)
+        if: steps.kind.outputs.apk != 'true'
+        run: ./gradlew :app:compileFullReleaseKotlin --no-daemon --stacktrace
+
+      - name: Build CineX Beta release APKs
+        if: steps.kind.outputs.apk == 'true'
+        run: ./gradlew :app:assembleFullRelease -PcinexBeta=true --no-daemon --stacktrace
 
       - name: APK sizes
+        if: steps.kind.outputs.apk == 'true'
         run: ls -la app/build/outputs/apk/full/release/
 
       - uses: actions/upload-artifact@v4
+        if: steps.kind.outputs.apk == 'true'
         with:
-          name: cinex-tv-apks
+          name: cinex-tv-beta-apks
           path: app/build/outputs/apk/full/release/*.apk
           retention-days: 7

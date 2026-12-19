@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CineX Beta: side-by-side test build (-PcinexBeta=true). Overrides only the launcher name. -->
+<resources>
+    <string name="app_name">CineX Beta</string>
+</resources>
