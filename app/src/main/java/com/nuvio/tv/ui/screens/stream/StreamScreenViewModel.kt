@@ -101,6 +101,7 @@ class StreamScreenViewModel @Inject constructor(
     private val debridDownloadManager: com.nuvio.tv.core.debrid.DebridDownloadManager,
     private val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer,
     private val onDemandScrapeTracker: com.nuvio.tv.core.stream.OnDemandScrapeTracker,
+    private val catalogAddonApi: com.nuvio.tv.data.remote.api.CatalogAddonApi,
     private val directDebridStreamPreparer: DirectDebridStreamPreparer,
     private val debridStreamPresentation: DebridStreamPresentation,
     private val youTubeStreamResolver: YouTubeStreamResolver,
@@ -342,6 +343,7 @@ class StreamScreenViewModel @Inject constructor(
         }
         loadMissingMetaDetailsIfNeeded()
         loadStreams()
+        pollBackendCacheStatus() // CineX
     }
 
     private fun SavedStateHandle.getOptionalString(key: String): String? {
@@ -1105,6 +1107,73 @@ class StreamScreenViewModel @Inject constructor(
             streamLoadCompleted = true
             // CineX: empty result while our backend scrapes this title -> poll instead of "no streams".
             maybeStartAutoScrapePoll()
+        }
+    }
+
+    // ---- CineX: cache-status pills follow our backend while the list is open (1.2.x) ----
+    private var cacheStatusPollJob: Job? = null
+
+    /**
+     * Every 3 s for up to 2 min: ask our backend which hashes are cached / already resolved and
+     * promote matching streams' streamInfo.cacheStatus (never downgrade). Stops early once no
+     * stream is DOWNLOADING or CACHED.
+     */
+    private fun pollBackendCacheStatus() {
+        cacheStatusPollJob?.cancel()
+        cacheStatusPollJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            repeat(40) {
+                kotlinx.coroutines.delay(3_000L)
+                if (_uiState.value.allStreams.none { it.streamInfo != null }) return@repeat
+                val desiredByHash = try {
+                    catalogAddonApi.getStreamStatus(contentType, videoId).body()?.items.orEmpty()
+                        .mapNotNull { item ->
+                            val hash = item.infoHash?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                            val desired = when {
+                                item.hasUrl == true -> com.nuvio.tv.domain.model.StreamCacheStatus.INSTANT
+                                item.cached == true -> com.nuvio.tv.domain.model.StreamCacheStatus.CACHED
+                                else -> return@mapNotNull null
+                            }
+                            hash.lowercase() to desired
+                        }.toMap()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyMap()
+                }
+                if (desiredByHash.isNotEmpty()) patchCacheStatuses(desiredByHash)
+                val anyPromotable = _uiState.value.allStreams.any { stream ->
+                    when (stream.streamInfo?.cacheStatus) {
+                        com.nuvio.tv.domain.model.StreamCacheStatus.DOWNLOADING,
+                        com.nuvio.tv.domain.model.StreamCacheStatus.CACHED -> true
+                        else -> false
+                    }
+                }
+                if (!anyPromotable) return@launch
+            }
+        }
+    }
+
+    private fun patchCacheStatuses(desiredByHash: Map<String, com.nuvio.tv.domain.model.StreamCacheStatus>) {
+        fun rank(status: com.nuvio.tv.domain.model.StreamCacheStatus): Int = when (status) {
+            com.nuvio.tv.domain.model.StreamCacheStatus.NOT_CACHED -> 0
+            com.nuvio.tv.domain.model.StreamCacheStatus.DOWNLOADING -> 1
+            com.nuvio.tv.domain.model.StreamCacheStatus.CACHED -> 2
+            com.nuvio.tv.domain.model.StreamCacheStatus.INSTANT -> 3
+        }
+        fun promote(stream: Stream): Stream {
+            val info = stream.streamInfo ?: return stream
+            val hash = stream.getEffectiveInfoHash()?.lowercase() ?: return stream
+            val desired = desiredByHash[hash] ?: return stream
+            return if (rank(desired) > rank(info.cacheStatus)) stream.copy(streamInfo = info.copy(cacheStatus = desired)) else stream
+        }
+        updateUiStateIfChanged { state ->
+            val addonStreams = state.addonStreams.map { group -> group.copy(streams = group.streams.map(::promote)) }
+            if (addonStreams == state.addonStreams) return@updateUiStateIfChanged state
+            state.copy(
+                addonStreams = addonStreams,
+                allStreams = state.allStreams.map(::promote),
+                filteredStreams = state.filteredStreams.map(::promote)
+            )
         }
     }
 
