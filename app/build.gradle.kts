@@ -143,11 +143,13 @@ if (missingReleaseSigningKeys.isNotEmpty() && !useDebugReleaseSigning &&
 
 // CineX: host that serves the account database and its QR login pages (/link, /tv-login).
 // Override with CINEX_ACCOUNTS_HOST in local.properties / CI config at cutover.
-val cinexAccountsHost: String = (localProperties.getProperty("CINEX_ACCOUNTS_HOST") ?: "https://hamrocinema.regmig.com").trimEnd('/')
 // CineX Beta: `-PcinexBeta=true` (or CINEX_BETA=true in local.properties) builds a side-by-side
 // test app: own package, "CineX Beta" name + BETA banner, no in-app updater.
 val cinexBeta: Boolean = (project.findProperty("cinexBeta")?.toString()
     ?: localProperties.getProperty("CINEX_BETA") ?: "false").toBoolean()
+// The beta talks to the new accounts DB at beta.hamrocinema (migration sandbox); release builds unchanged.
+val cinexAccountsHost: String = if (cinexBeta) "https://beta.hamrocinema.regmig.com" else
+    (localProperties.getProperty("CINEX_ACCOUNTS_HOST") ?: "https://hamrocinema.regmig.com").trimEnd('/')
 
 android {
     namespace = "com.nuvio.tv"
@@ -175,8 +177,8 @@ android {
         buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "MDBLIST_CLIENT_ID")))
         // CineX: TMDB goes through our backend proxy; no key in the APK.
         buildConfigField("String", "TMDB_API_KEY", "\"\"")
-        buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/tv-login")}\"")
-        buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/link")}\"")
+        buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${(if (cinexBeta) "$cinexAccountsHost/tv-login" else localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/tv-login"))}\"")
+        buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${(if (cinexBeta) "$cinexAccountsHost/link" else localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/link"))}\"")
         buildConfigField("boolean", "DOVI_NATIVE_ENABLED", enableDoviNative.toString())
         buildConfigField("boolean", "DOVI_EXTRACTOR_HOOK_READY", doviExtractorHookReady.toString())
         if (enableDoviNative) {
@@ -302,11 +304,11 @@ android {
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("production"))
 
             // Production environment (from local.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL", localProperties.getProperty("SUPABASE_URL", ""))))
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(if (cinexBeta) cinexAccountsHost else localProperties.getProperty("NUVIO_SUPABASE_URL", localProperties.getProperty("SUPABASE_URL", ""))))
             buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY", localProperties.getProperty("SUPABASE_ANON_KEY", ""))))
             buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL", "")))
-            buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/tv-login")}\"")
-            buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/link")}\"")
+            buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${(if (cinexBeta) "$cinexAccountsHost/tv-login" else localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/tv-login"))}\"")
+            buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${(if (cinexBeta) "$cinexAccountsHost/link" else localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "$cinexAccountsHost/link"))}\"")
             buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
             buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
             buildConfigField("String", "TRAILER_API_URL", "\"${localProperties.getProperty("TRAILER_API_URL", "")}\"")
