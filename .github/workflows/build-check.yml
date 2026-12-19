@@ -1,0 +1,62 @@
+name: Build check (CineX TV)
+
+# Compiles every push to cinex/** branches with the production signing key and app config,
+# and keeps the APKs as a workflow artifact (7 days) for test installs. Publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "cinex/**"
+
+concurrency:
+  group: build-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Tune Gradle JVM for CI
+        run: printf '\norg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8\n' >> gradle.properties
+
+      - name: Provision signing material and app config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          NUVIO_RELEASE_STORE_PASSWORD: ${{ secrets.NUVIO_RELEASE_STORE_PASSWORD }}
+          NUVIO_RELEASE_KEY_ALIAS: ${{ secrets.NUVIO_RELEASE_KEY_ALIAS }}
+          NUVIO_RELEASE_KEY_PASSWORD: ${{ secrets.NUVIO_RELEASE_KEY_PASSWORD }}
+          APP_CONFIG_PROPERTIES: ${{ secrets.APP_CONFIG_PROPERTIES }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=$NUVIO_RELEASE_STORE_PASSWORD"
+            echo "NUVIO_RELEASE_KEY_ALIAS=$NUVIO_RELEASE_KEY_ALIAS"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=$NUVIO_RELEASE_KEY_PASSWORD"
+          } >> local.properties
+          printf '\n%s\n' "$APP_CONFIG_PROPERTIES" >> local.properties
+
+      - name: Build Full release APKs
+        run: ./gradlew :app:assembleFullRelease --no-daemon --stacktrace
+
+      - name: APK sizes
+        run: ls -la app/build/outputs/apk/full/release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cinex-tv-apks
+          path: app/build/outputs/apk/full/release/*.apk
+          retention-days: 7
