@@ -30,6 +30,8 @@ import javax.inject.Singleton
 
 private const val TAG = "HomeCatalogSettingsSyncService"
 private const val HOME_CATALOG_SHARED_SYNC_PLATFORM = "home_catalog_shared"
+// CineX: the profile settings blob platform the dashboard reads (same as ProfileSettingsSyncService).
+private const val PROFILE_SETTINGS_PLATFORM = "tv"
 private const val PAYLOAD_SAMPLE_LIMIT = 5
 private const val HIDE_UNRELEASED_CONTENT_KEY = "hide_unreleased_content"
 
@@ -108,6 +110,124 @@ class HomeCatalogSettingsSyncService @Inject constructor(
      * CineX: reads the dashboard's rowOrder + master flags for the active profile (1.2.x).
      * null = no dashboard config (or a failed read): the app keeps its default ordering.
      */
+    // ---- CineX: dashboard master toggles, read/written by the built-in providers screen ----
+    // Home blob (platform home_catalog_shared): useBuiltinCatalog, useRecommendations.
+    // Profile settings blob (platform tv, what the dashboard reads): streamProvider
+    // ("builtin" | "own" | "addons"), useBuiltinSubtitles. Every write is read-merge-write so all
+    // other keys survive.
+
+    private fun homeFlag(settings: JsonObject?, key: String): Boolean =
+        (settings?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true
+
+    suspend fun pullUseBuiltinCatalog(): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val useBuiltin = homeFlag(fetchRemoteBlob(profileManager.activeProfileId.value)?.settingsJson, "useBuiltinCatalog")
+            runCatching { deviceProfileDataStore.setBuiltinCatalogEnabled(useBuiltin) }
+            useBuiltin
+        }.getOrElse { Log.e(TAG, "Failed to pull useBuiltinCatalog", it); true }
+    }
+
+    suspend fun pullUseRecommendations(): Boolean = withContext(Dispatchers.IO) {
+        runCatching { homeFlag(fetchRemoteBlob(profileManager.activeProfileId.value)?.settingsJson, "useRecommendations") }
+            .getOrElse { Log.e(TAG, "Failed to pull useRecommendations", it); true }
+    }
+
+    suspend fun pushUseBuiltinCatalog(enabled: Boolean): Result<Unit> =
+        pushHomeFlag("useBuiltinCatalog", enabled).onSuccess {
+            runCatching { deviceProfileDataStore.setBuiltinCatalogEnabled(enabled) }
+        }
+
+    suspend fun pushUseRecommendations(enabled: Boolean): Result<Unit> = pushHomeFlag("useRecommendations", enabled)
+
+    private suspend fun pushHomeFlag(key: String, enabled: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val profileId = profileManager.activeProfileId.value
+            val existing = fetchRemoteBlob(profileId)?.settingsJson
+            val merged = buildJsonObject {
+                existing?.forEach { (k, v) -> put(k, v) }
+                put(key, kotlinx.serialization.json.JsonPrimitive(enabled))
+            }
+            val params = buildJsonObject {
+                put("p_profile_id", profileId)
+                put("p_settings_json", merged)
+                put("p_platform", HOME_CATALOG_SHARED_SYNC_PLATFORM)
+                putSyncOriginClientId(syncClientIdentity)
+            }
+            withJwtRefreshRetry { postgrest.rpc("sync_push_home_catalog_settings", params) }
+            Log.d(TAG, "Push $key=$enabled profile=$profileId")
+            Result.success(Unit)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Push $key failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun pullStreamProviderEnabled(): Boolean? = withContext(Dispatchers.IO) {
+        runCatching {
+            val source = (fetchProfileSettingsBlob(profileManager.activeProfileId.value)?.get("streamProvider")
+                as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase()
+            source != "addons"
+        }.getOrElse { Log.e(TAG, "Failed to pull streamProvider", it); null }
+    }
+
+    suspend fun pushStreamProviderEnabled(enabled: Boolean): Result<Unit> = pushProfileSetting { existing ->
+        val current = (existing?.get("streamProvider") as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase()
+        // Keep an existing "own" selection when switching on (don't downgrade own -> builtin).
+        "streamProvider" to kotlinx.serialization.json.JsonPrimitive(if (enabled) (if (current == "own") "own" else "builtin") else "addons")
+    }
+
+    suspend fun pullSubtitleProviderEnabled(): Boolean? = withContext(Dispatchers.IO) {
+        runCatching {
+            (fetchProfileSettingsBlob(profileManager.activeProfileId.value)?.get("useBuiltinSubtitles")
+                as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true
+        }.getOrElse { Log.e(TAG, "Failed to pull useBuiltinSubtitles", it); null }
+    }
+
+    suspend fun pushSubtitleProviderEnabled(enabled: Boolean): Result<Unit> = pushProfileSetting {
+        "useBuiltinSubtitles" to kotlinx.serialization.json.JsonPrimitive(enabled)
+    }
+
+    private suspend fun pushProfileSetting(
+        change: (JsonObject?) -> Pair<String, kotlinx.serialization.json.JsonElement>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val profileId = profileManager.activeProfileId.value
+            val existing = fetchProfileSettingsBlob(profileId)
+            val (key, value) = change(existing)
+            val merged = buildJsonObject {
+                existing?.forEach { (k, v) -> put(k, v) }
+                put(key, value)
+            }
+            val params = buildJsonObject {
+                put("p_profile_id", profileId)
+                put("p_settings_json", merged)
+                put("p_platform", PROFILE_SETTINGS_PLATFORM)
+                putSyncOriginClientId(syncClientIdentity)
+            }
+            withJwtRefreshRetry { postgrest.rpc("sync_push_profile_settings_blob", params) }
+            Log.d(TAG, "Push profile setting $key profile=$profileId")
+            Result.success(Unit)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Push profile setting failed", e)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun fetchProfileSettingsBlob(profileId: Int): JsonObject? {
+        val params = buildJsonObject {
+            put("p_profile_id", profileId)
+            put("p_platform", PROFILE_SETTINGS_PLATFORM)
+        }
+        return withJwtRefreshRetry { postgrest.rpc("sync_pull_profile_settings_blob", params) }
+            .decodeList<com.nuvio.tv.data.remote.supabase.SupabaseProfileSettingsBlob>()
+            .firstOrNull()
+            ?.settingsJson
+    }
+
     suspend fun pullRowOrderFromRemote(): HomeRowOrderConfig? = withContext(Dispatchers.IO) {
         try {
             if (!authManager.isAuthenticated) return@withContext null

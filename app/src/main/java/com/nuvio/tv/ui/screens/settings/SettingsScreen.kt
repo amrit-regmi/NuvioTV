@@ -176,6 +176,7 @@ private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec
 fun SettingsScreen(
     showBuiltInHeader: Boolean = true,
     onNavigateToAddons: () -> Unit = {},
+    onNavigateToBuiltInProviders: () -> Unit = {},
     onNavigateToPlugins: () -> Unit = {},
     onNavigateToCatalogOrder: () -> Unit = {},
     onNavigateToCollections: () -> Unit = {},
@@ -673,6 +674,7 @@ fun SettingsScreen(
                                 integrationAnimeSkipFocusRequester = integrationAnimeSkipFocusRequester,
                                 onNavigateToManageProfiles = onNavigateToManageProfiles,
                                 onNavigateToAddons = onNavigateToAddons,
+                                onNavigateToBuiltInProviders = onNavigateToBuiltInProviders,
                                 onNavigateToPlugins = onNavigateToPlugins,
                                 onNavigateToCatalogOrder = onNavigateToCatalogOrder,
                                 onNavigateToCollections = onNavigateToCollections,
@@ -837,6 +839,7 @@ fun SettingsScreen(
                         integrationAnimeSkipFocusRequester = integrationAnimeSkipFocusRequester,
                         onNavigateToManageProfiles = onNavigateToManageProfiles,
                         onNavigateToAddons = onNavigateToAddons,
+                        onNavigateToBuiltInProviders = onNavigateToBuiltInProviders,
                         onNavigateToPlugins = onNavigateToPlugins,
                         onNavigateToCatalogOrder = onNavigateToCatalogOrder,
                         onNavigateToCollections = onNavigateToCollections,
@@ -871,6 +874,7 @@ private fun SettingsDetailPane(
     integrationAnimeSkipFocusRequester: FocusRequester,
     onNavigateToManageProfiles: () -> Unit,
     onNavigateToAddons: () -> Unit,
+    onNavigateToBuiltInProviders: () -> Unit = {},
     onNavigateToPlugins: () -> Unit,
     onNavigateToCatalogOrder: () -> Unit,
     onNavigateToCollections: () -> Unit,
@@ -983,6 +987,7 @@ private fun SettingsDetailPane(
         )
         SettingsCategory.CONTENT_DISCOVERY -> ContentDiscoverySettingsContent(
             onNavigateToAddons = onNavigateToAddons,
+            onNavigateToBuiltInProviders = onNavigateToBuiltInProviders,
             onNavigateToPlugins = onNavigateToPlugins,
             onNavigateToCatalogOrder = onNavigateToCatalogOrder,
             onNavigateToCollections = onNavigateToCollections,

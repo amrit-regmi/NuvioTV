@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
@@ -34,6 +35,7 @@ import com.nuvio.tv.R
 @Composable
 internal fun ContentDiscoverySettingsContent(
     onNavigateToAddons: () -> Unit,
+    onNavigateToBuiltInProviders: () -> Unit = {},
     onNavigateToPlugins: () -> Unit,
     onNavigateToCatalogOrder: () -> Unit,
     onNavigateToCollections: () -> Unit,
@@ -66,6 +68,7 @@ internal fun ContentDiscoverySettingsContent(
 
     when (val page = serverPage) {
         null -> ContentDiscoveryHub(
+            onNavigateToBuiltInProviders = onNavigateToBuiltInProviders,
             onNavigateToAddons = {
                 returnFocusRow = ADDONS_ROW
                 onNavigateToAddons()
@@ -111,6 +114,7 @@ internal fun ContentDiscoverySettingsContent(
 @Composable
 private fun ContentDiscoveryHub(
     onNavigateToAddons: () -> Unit,
+    onNavigateToBuiltInProviders: () -> Unit = {},
     onNavigateToPlugins: () -> Unit,
     onNavigateToCatalogOrder: () -> Unit,
     onNavigateToCollections: () -> Unit,
@@ -145,6 +149,15 @@ private fun ContentDiscoveryHub(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.settings_content_discovery_section_sources)
             ) {
+                // CineX: private catalog, stream engine and recommendations (our backend).
+                if (com.nuvio.tv.BuildConfig.RECO_MODE == "private") {
+                    SettingsActionRow(
+                        title = "Built-in providers",
+                        subtitle = "Private catalog, stream engine and recommendations",
+                        onClick = onNavigateToBuiltInProviders,
+                        leadingIcon = Icons.Default.AutoAwesome
+                    )
+                }
                 SettingsActionRow(
                     title = stringResource(R.string.addon_title),
                     subtitle = stringResource(R.string.settings_content_discovery_addons_list_subtitle),
