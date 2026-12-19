@@ -5,11 +5,22 @@ import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
 data class StreamResponseDto(
-    @Json(name = "streams") val streams: List<StreamDto>? = null
+    @Json(name = "streams") val streams: List<StreamDto>? = null,
+    // CineX: backend on-demand scrape signal (retry=true -> streams on their way, poll again).
+    @Json(name = "notice") val notice: StreamNoticeDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class StreamNoticeDto(
+    @Json(name = "type") val type: String? = null,
+    @Json(name = "retry") val retry: Boolean? = null,
+    @Json(name = "message") val message: String? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class StreamDto(
+    // CineX: structured descriptor from our backend.
+    @Json(name = "streamInfo") val streamInfo: StreamInfoDto? = null,
     @Json(name = "name") val name: String? = null,
     @Json(name = "title") val title: String? = null,
     @Json(name = "description") val description: String? = null,
@@ -121,3 +132,38 @@ data class SubtitleDto(
     @Json(name = "headers") val headers: Map<String, String>? = null
 )
 
+// Structured stream descriptor emitted by the backend (catalog-addon `/stream/*`),
+// per the API bridge contract "Structured stream object - streamInfo (2026-06-29)".
+// The app renders THIS instead of parsing the raw torrent filename, so TV + mobile
+// look identical. Additive/non-breaking: legacy name/title/description still present.
+// Unknown scalars are null; dynamicRange is mapped to an empty list (never null).
+//
+// NOTE: keep this as a plain line comment, NOT a KDoc /** */ block. Moshi 1.15.1's
+// KSP codegen copies the originating-element KDoc onto the generated adapter and
+// feeds it to kotlinpoet-ksp, whose toTypeName() throws PROCESSING_ERROR on bracketed
+// KDoc doc-link references such as the previous "[dynamicRange]" / "[]". A line comment
+// avoids that code path and lets the adapter generate cleanly.
+@JsonClass(generateAdapter = true)
+data class StreamInfoDto(
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "year") val year: Int? = null,
+    @Json(name = "season") val season: Int? = null,
+    @Json(name = "episode") val episode: Int? = null,
+    @Json(name = "cacheStatus") val cacheStatus: String? = null,
+    @Json(name = "quality") val quality: String? = null,
+    @Json(name = "source") val source: String? = null,
+    @Json(name = "resolution") val resolution: String? = null,
+    @Json(name = "videoCodec") val videoCodec: String? = null,
+    @Json(name = "bitDepth") val bitDepth: String? = null,
+    @Json(name = "dynamicRange") val dynamicRange: List<String>? = null,
+    @Json(name = "audioCodec") val audioCodec: String? = null,
+    @Json(name = "audioChannels") val audioChannels: String? = null,
+    @Json(name = "audioLanguages") val audioLanguages: List<String>? = null,
+    @Json(name = "subtitleLanguages") val subtitleLanguages: List<String>? = null,
+    @Json(name = "sizeBytes") val sizeBytes: Long? = null,
+    @Json(name = "sizeLabel") val sizeLabel: String? = null,
+    @Json(name = "bitrateBps") val bitrateBps: Long? = null,
+    @Json(name = "bitrateLabel") val bitrateLabel: String? = null,
+    @Json(name = "runtimeMinutes") val runtimeMinutes: Int? = null,
+    @Json(name = "runtimeLabel") val runtimeLabel: String? = null
+)

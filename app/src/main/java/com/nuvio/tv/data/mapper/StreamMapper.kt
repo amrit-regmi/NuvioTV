@@ -1,5 +1,8 @@
 package com.nuvio.tv.data.mapper
 
+import com.nuvio.tv.domain.model.StreamInfo
+import com.nuvio.tv.domain.model.StreamCacheStatus
+import com.nuvio.tv.data.remote.dto.StreamInfoDto
 import com.nuvio.tv.data.remote.dto.BehaviorHintsDto
 import com.nuvio.tv.data.remote.dto.ProxyHeadersDto
 import com.nuvio.tv.data.remote.dto.StreamClientResolveParsedDto
@@ -20,6 +23,7 @@ import com.nuvio.tv.domain.model.toStreamAudioDelayMs
 import com.nuvio.tv.domain.model.toStreamClearKeys
 
 fun StreamDto.toDomain(addonName: String, addonLogo: String?): Stream = Stream(
+    streamInfo = streamInfo?.toDomain(),
     name = name,
     title = title,
     description = description,
@@ -144,3 +148,28 @@ private fun sanitizeHeaderMap(headers: Map<String, String>?): Map<String, String
     }
     return sanitized.takeIf { it.isNotEmpty() }
 }
+
+// CineX: backend stream descriptor.
+fun StreamInfoDto.toDomain(): StreamInfo = StreamInfo(
+    title = title,
+    year = year,
+    season = season,
+    episode = episode,
+    cacheStatus = StreamCacheStatus.fromWire(cacheStatus),
+    quality = quality,
+    source = source,
+    resolution = resolution,
+    videoCodec = videoCodec,
+    bitDepth = bitDepth,
+    dynamicRange = dynamicRange ?: emptyList(),
+    audioCodec = audioCodec,
+    audioChannels = audioChannels,
+    audioLanguages = audioLanguages ?: emptyList(),
+    subtitleLanguages = subtitleLanguages ?: emptyList(),
+    sizeBytes = sizeBytes,
+    sizeLabel = sizeLabel,
+    bitrateBps = bitrateBps,
+    bitrateLabel = bitrateLabel,
+    runtimeMinutes = runtimeMinutes,
+    runtimeLabel = runtimeLabel
+)
