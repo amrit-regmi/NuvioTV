@@ -116,6 +116,7 @@ class MetaDetailsViewModel @Inject constructor(
     private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
+    private val cinexSimilarService: com.nuvio.tv.core.reco.CineXSimilarService,
     private val imdbEpisodeRatingsRepository: ImdbEpisodeRatingsRepository,
     private val mdbListRepository: MDBListRepository,
     private val mdbListSettingsDataStore: MDBListSettingsDataStore,
@@ -1444,6 +1445,20 @@ class MetaDetailsViewModel @Inject constructor(
     private fun loadMoreLikeThisAsync(meta: Meta) {
         moreLikeThisJob?.cancel()
         moreLikeThisJob = viewModelScope.launch {
+            // CineX: in private mode "More like this" comes from our engine first (1.2.x),
+            // falling back to the upstream sources when it has nothing for this title.
+            if (com.nuvio.tv.BuildConfig.RECO_MODE == "private") {
+                val kind = when (resolveTmdbContentType(meta)) {
+                    ContentType.SERIES, ContentType.TV -> "tv"
+                    else -> "movie"
+                }
+                val cinex = listOfNotNull(meta.id, meta.imdbId, itemId).distinct()
+                    .firstNotNullOfOrNull { id -> cinexSimilarService.fetchSimilar(kind, id)?.takeIf { it.isNotEmpty() } }
+                if (cinex != null) {
+                    publishMoreLikeThis(meta, cinex, MoreLikeThisSource.CINEX)
+                    return@launch
+                }
+            }
             val source = when {
                 shouldLoadSimklMoreLikeThis() -> MoreLikeThisSource.SIMKL
                 shouldLoadTraktMoreLikeThis(meta) -> MoreLikeThisSource.TRAKT
@@ -1508,26 +1523,34 @@ class MetaDetailsViewModel @Inject constructor(
                 }
             }
 
-            val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
-            val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
-            val recommendations = if (hideUnreleasedContent) {
-                val today = LocalDate.now()
-                rawRecommendations.filterNot { it.isUnreleased(today) }
-            } else {
-                rawRecommendations
-            }.withCustomPosterUrls(
-                com.nuvio.tv.core.poster.patternForScreen(pattern, com.nuvio.tv.core.poster.CustomPosterScreen.DETAILS, enabledScreens)
-            )
+            publishMoreLikeThis(meta, rawRecommendations, source)
+        }
+    }
 
-            _uiState.update { state ->
-                if (state.meta == null || state.meta.id == meta.id) {
-                    state.copy(
-                        moreLikeThis = recommendations,
-                        moreLikeThisSource = source.takeIf { recommendations.isNotEmpty() }
-                    )
-                } else {
-                    state
-                }
+    private suspend fun publishMoreLikeThis(
+        meta: Meta,
+        rawRecommendations: List<com.nuvio.tv.domain.model.MetaPreview>,
+        source: MoreLikeThisSource
+    ) {
+        val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+        val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+        val recommendations = if (hideUnreleasedContent) {
+            val today = LocalDate.now()
+            rawRecommendations.filterNot { it.isUnreleased(today) }
+        } else {
+            rawRecommendations
+        }.withCustomPosterUrls(
+            com.nuvio.tv.core.poster.patternForScreen(pattern, com.nuvio.tv.core.poster.CustomPosterScreen.DETAILS, enabledScreens)
+        )
+
+        _uiState.update { state ->
+            if (state.meta == null || state.meta.id == meta.id) {
+                state.copy(
+                    moreLikeThis = recommendations,
+                    moreLikeThisSource = source.takeIf { recommendations.isNotEmpty() }
+                )
+            } else {
+                state
             }
         }
     }

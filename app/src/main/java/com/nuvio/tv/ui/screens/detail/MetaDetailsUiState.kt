@@ -16,6 +16,8 @@ import com.nuvio.tv.domain.model.MDBListRatings
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 
 enum class MoreLikeThisSource {
+    /** CineX recommendation engine (private mode, as in 1.2.x). */
+    CINEX,
     TMDB,
     TRAKT,
     SIMKL

@@ -61,6 +61,7 @@ internal class PostPlayRecommendationController(
     private val trailerService: TrailerService,
     private val trailerSettingsDataStore: TrailerSettingsDataStore,
     private val trailerPlayerPool: TrailerPlayerPool,
+    private val cinexSimilarService: com.nuvio.tv.core.reco.CineXSimilarService,
     private val scope: CoroutineScope
 ) {
     private data class PlaybackIdentity(
@@ -631,7 +632,15 @@ internal class PostPlayRecommendationController(
         val candidates = withTimeoutOrNull(10_000L) {
             val sourcePreference = traktSettingsDataStore.moreLikeThisSource.first()
             val traktAuthenticated = traktAuthDataStore.isAuthenticated.first()
-            if (sourcePreference == MoreLikeThisSourcePreference.SIMKL && simklAuthRepository.state.value.isAuthenticated) {
+            // CineX: our engine first in private mode; upstream sources only as fallback.
+            val cinex = if (com.nuvio.tv.BuildConfig.RECO_MODE == "private") {
+                val kind = if (tmdbContentType == com.nuvio.tv.domain.model.ContentType.MOVIE) "movie" else "tv"
+                listOfNotNull(meta.id, meta.imdbId, playbackController.contentId).distinct()
+                    .firstNotNullOfOrNull { id -> cinexSimilarService.fetchSimilar(kind, id)?.takeIf { it.isNotEmpty() } }
+            } else null
+            if (cinex != null) {
+                cinex
+            } else if (sourcePreference == MoreLikeThisSourcePreference.SIMKL && simklAuthRepository.state.value.isAuthenticated) {
                 runCatching {
                     simklRelatedService.getRelated(
                         meta = meta,

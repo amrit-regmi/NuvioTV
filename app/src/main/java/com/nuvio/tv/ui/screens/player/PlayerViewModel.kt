@@ -78,6 +78,7 @@ class PlayerViewModel @Inject constructor(
     private val torrentSettings: TorrentSettings,
     private val tmdbService: TmdbService,
     private val tmdbMetadataService: TmdbMetadataService,
+    private val cinexSimilarService: com.nuvio.tv.core.reco.CineXSimilarService,
     private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val mdbListRepository: MDBListRepository,
     private val mdbListSettingsDataStore: MDBListSettingsDataStore,
@@ -207,6 +208,7 @@ class PlayerViewModel @Inject constructor(
         trailerService = trailerService,
         trailerSettingsDataStore = trailerSettingsDataStore,
         trailerPlayerPool = trailerPlayerPool,
+        cinexSimilarService = cinexSimilarService,
         scope = viewModelScope
     )
 
