@@ -1,10 +1,28 @@
 package com.nuvio.tv.updater
 
+import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.GitHubReleaseApi
 import com.nuvio.tv.updater.model.AppUpdate
 import javax.inject.Inject
+import java.net.URI
 import javax.inject.Singleton
+
+private const val TAG = "UpdateRepository"
+
+/**
+ * CineX security: update APKs may only be fetched over https from GitHub-owned hosts
+ * (github.com, *.github.com, *.githubusercontent.com). Anything else is rejected before a
+ * single byte is downloaded.
+ */
+internal object UpdateAssetUrlValidator {
+    fun isTrusted(rawUrl: String?): Boolean {
+        val uri = runCatching { URI(rawUrl ?: return false) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        val host = uri.host?.lowercase() ?: return false
+        return host == "github.com" || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com")
+    }
+}
 
 internal class NoEligibleUpdateException(channel: UpdateChannel) :
     IllegalStateException("No compatible APK release found for ${channel.storedValue} channel")
@@ -39,7 +57,12 @@ class UpdateRepository @Inject constructor(
                 .eligibleReleases(releases, channel)
                 .firstNotNullOfOrNull { release ->
                     AbiSelector.chooseBestApkAsset(release.assets)?.let { asset ->
-                        release to asset
+                        if (UpdateAssetUrlValidator.isTrusted(asset.browserDownloadUrl)) {
+                            release to asset
+                        } else {
+                            Log.e(TAG, "Rejected update asset URL (not https from GitHub): ${asset.browserDownloadUrl}")
+                            null
+                        }
                     }
                 }
                 ?: throw NoEligibleUpdateException(channel)

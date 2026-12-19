@@ -395,7 +395,15 @@ class ProfileSettingsSyncService @Inject constructor(
         profileId: Int,
         settingsJson: JsonObject? = null
     ) {
-        val resolvedSettingsJson = settingsJson ?: exportSettingsBlob(profileId)
+        val appSettingsJson = settingsJson ?: exportSettingsBlob(profileId)
+        // CineX: the web dashboard keeps its own top-level keys (stream provider, own TorBox key,
+        // built-in subtitles toggle) in this same blob, and the push replaces the blob wholesale.
+        // Carry over every remote top-level key the app does not own ("version", "features").
+        val remoteSettingsJson = runCatching { pullProfileFromRemote(profileId) }.getOrNull()
+        val resolvedSettingsJson = if (remoteSettingsJson == null) appSettingsJson else buildJsonObject {
+            remoteSettingsJson.forEach { (key, value) -> if (key != "version" && key != "features") put(key, value) }
+            appSettingsJson.forEach { (key, value) -> put(key, value) }
+        }
         val params = buildJsonObject {
             put("p_profile_id", profileId)
             put("p_settings_json", resolvedSettingsJson)

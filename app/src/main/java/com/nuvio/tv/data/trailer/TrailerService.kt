@@ -329,7 +329,37 @@ class TrailerService(
         title: String?,
         year: String?
     ): TrailerPlaybackSource? {
-        Log.d(TAG, "Attempting in-app YouTube extraction for ${summarizeUrl(youtubeUrl)}")
+        // CineX: our backend trailer resolver FIRST, so the TV doesn't send its requests to
+        // YouTube; direct in-app extraction is only the fallback.
+        Log.d(TAG, "Attempting backend trailer resolver for ${summarizeUrl(youtubeUrl)}")
+        val backendUrl = try {
+            val response = trailerApi.getTrailer(youtubeUrl = youtubeUrl, title = title, year = year)
+            if (response.isSuccessful) {
+                response.body()?.url?.takeIf { isValidUrl(it) }
+            } else {
+                Log.w(TAG, "Backend trailer resolver failed (${response.code()}) for ${summarizeUrl(youtubeUrl)}")
+                null
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Backend trailer resolver error for ${summarizeUrl(youtubeUrl)}: ${e.message}")
+            null
+        }
+        if (backendUrl != null) {
+            val backendSource = TrailerPlaybackSource(videoUrl = backendUrl)
+            if (sourceCacheKey != null) {
+                youtubeSourceCache[sourceCacheKey] = CachedTrailerPlaybackSource(
+                    playbackSource = backendSource,
+                    cachedAt = Instant.now(clock),
+                    expiresAt = extractUrlExpireInstant(backendSource)
+                )
+            }
+            Log.d(TAG, "Using backend trailer source for ${summarizeUrl(youtubeUrl)}")
+            return backendSource
+        }
+
+        Log.w(TAG, "Backend resolver empty, falling back to in-app YouTube extraction for ${summarizeUrl(youtubeUrl)}")
         val localSource = inAppYouTubeExtractor.extractPlaybackSource(youtubeUrl, maxHeight)
         if (localSource != null) {
             if (sourceCacheKey != null) {
@@ -341,33 +371,13 @@ class TrailerService(
             }
             Log.d(
                 TAG,
-                "Using in-app YouTube source for ${summarizeUrl(youtubeUrl)} " +
+                "Using in-app YouTube source (fallback) for ${summarizeUrl(youtubeUrl)} " +
                     "(audioPresent=${!localSource.audioUrl.isNullOrBlank()})"
             )
             return localSource
         }
-
-        // Fallback to remote trailer resolver if in-app extraction fails.
-        Log.w(TAG, "In-app extraction failed, falling back to backend resolver for ${summarizeUrl(youtubeUrl)}")
-        val response = trailerApi.getTrailer(youtubeUrl = youtubeUrl, title = title, year = year)
-        if (!response.isSuccessful) {
-            Log.w(TAG, "Backend trailer fallback failed (${response.code()}) for ${summarizeUrl(youtubeUrl)}")
-            return null
-        }
-
-        val fallbackUrl = response.body()?.url ?: return null
-        if (!isValidUrl(fallbackUrl)) return null
-
-        val fallbackSource = TrailerPlaybackSource(videoUrl = fallbackUrl)
-        if (sourceCacheKey != null) {
-            youtubeSourceCache[sourceCacheKey] = CachedTrailerPlaybackSource(
-                playbackSource = fallbackSource,
-                cachedAt = Instant.now(clock),
-                expiresAt = extractUrlExpireInstant(fallbackSource)
-            )
-        }
-        Log.d(TAG, "Using backend fallback source for ${summarizeUrl(youtubeUrl)}")
-        return fallbackSource
+        Log.w(TAG, "Both backend and in-app extraction failed for ${summarizeUrl(youtubeUrl)}")
+        return null
     }
 
     /**
