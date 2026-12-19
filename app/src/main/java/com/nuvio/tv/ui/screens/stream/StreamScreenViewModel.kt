@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+private const val SCRAPE_POLL_BUDGET_MS = 320_000L // CineX
 private const val TAG = "StreamScreenViewModel"
 private const val DIRECT_AUTOPLAY_HARD_TIMEOUT_MS = 60_000L
 private const val STREAM_FILTER_PAGE_SIZE = 100
@@ -99,6 +100,7 @@ class StreamScreenViewModel @Inject constructor(
     private val directDebridResolver: DirectDebridResolver,
     private val debridDownloadManager: com.nuvio.tv.core.debrid.DebridDownloadManager,
     private val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer,
+    private val onDemandScrapeTracker: com.nuvio.tv.core.stream.OnDemandScrapeTracker,
     private val directDebridStreamPreparer: DirectDebridStreamPreparer,
     private val debridStreamPresentation: DebridStreamPresentation,
     private val youTubeStreamResolver: YouTubeStreamResolver,
@@ -1101,7 +1103,59 @@ class StreamScreenViewModel @Inject constructor(
             // would block resumption on return.
             ensureActive()
             streamLoadCompleted = true
+            // CineX: empty result while our backend scrapes this title -> poll instead of "no streams".
+            maybeStartAutoScrapePoll()
         }
+    }
+
+    // ---- CineX: poll while our backend's on-demand scrape runs (1.2.x) ----
+    private var scrapePollJob: Job? = null
+    private var scrapePolling = false
+
+    private fun maybeStartAutoScrapePoll() {
+        if (scrapePolling) return
+        if (manualSelection) return
+        if (_uiState.value.allStreams.isNotEmpty()) return
+        if (!onDemandScrapeTracker.isScrapePending(contentType, videoId)) return
+        scrapePollJob?.cancel()
+        scrapePollJob = viewModelScope.launch {
+            scrapePolling = true
+            updateUiStateIfChanged { it.copy(isAutoScraping = true) }
+            try {
+                pollForStreamsUntilFoundOrBudget(SCRAPE_POLL_BUDGET_MS)
+            } finally {
+                scrapePolling = false
+                updateUiStateIfChanged { it.copy(isAutoScraping = false) }
+            }
+        }
+    }
+
+    /**
+     * Re-fetch every 4 s until streams appear, the backend stops reporting a running scrape
+     * (it concluded, with or without results), or the safety budget (above the backend's own
+     * 300 s scrape ceiling) runs out.
+     */
+    private suspend fun pollForStreamsUntilFoundOrBudget(budgetMs: Long): Boolean {
+        val intervalMs = 4_000L
+        val tickMs = 400L
+        val deadline = System.currentTimeMillis() + budgetMs
+        var gotStreams = _uiState.value.allStreams.isNotEmpty()
+        while (kotlinx.coroutines.currentCoroutineContext().isActive && !gotStreams &&
+            System.currentTimeMillis() < deadline
+        ) {
+            streamLoadCompleted = false
+            loadStreams()
+            val subDeadline = minOf(deadline, System.currentTimeMillis() + intervalMs)
+            while (kotlinx.coroutines.currentCoroutineContext().isActive &&
+                System.currentTimeMillis() < subDeadline &&
+                _uiState.value.allStreams.isEmpty()
+            ) {
+                kotlinx.coroutines.delay(tickMs)
+            }
+            gotStreams = _uiState.value.allStreams.isNotEmpty()
+            if (!gotStreams && !onDemandScrapeTracker.isScrapePending(contentType, videoId)) break
+        }
+        return gotStreams
     }
 
     private fun shouldAttemptEmbeddedMetaStreamLookup(): Boolean {

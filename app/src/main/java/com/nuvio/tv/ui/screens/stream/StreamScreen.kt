@@ -505,7 +505,8 @@ fun StreamScreen(
 
                 // Right side - Streams container
                 RightStreamSection(
-                    isLoading = uiState.isLoading,
+                    // CineX: keep the loading state while our backend scrapes this title.
+                    isLoading = uiState.isLoading || uiState.isAutoScraping,
                     resumeText = resumeText,
                     error = uiState.error,
                     streams = uiState.filteredStreams,
