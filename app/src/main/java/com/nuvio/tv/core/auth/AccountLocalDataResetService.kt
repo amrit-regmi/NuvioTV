@@ -24,9 +24,13 @@ class AccountLocalDataResetService @Inject constructor(
     private val profileDataStore: ProfileDataStore,
     private val profileLockStateDataStore: ProfileLockStateDataStore,
     private val credentialStores: Set<@JvmSuppressWildcards ProfileScopedCredentialStore>,
-    private val androidTvChannelManager: AndroidTvChannelManager
+    private val androidTvChannelManager: AndroidTvChannelManager,
+    // Provider: AuthManager -> this service -> shared key -> resolver -> AuthManager would be a cycle.
+    private val sharedTorboxKeyServiceProvider: javax.inject.Provider<com.nuvio.tv.core.debrid.SharedTorboxKeyService>
 ) {
     suspend fun clearAfterSignOut() = withContext(Dispatchers.IO) {
+        // CineX: a signed-out TV must not keep using the shared TorBox key.
+        runCatching { sharedTorboxKeyServiceProvider.get().invalidate() }
         runCatching { androidTvChannelManager.clearAll() }
             .onFailure { Log.w(ACCOUNT_RESET_TAG, "Failed to clear Android TV channel data", it) }
         runCatching { profileDataStoreFactory.clearProfileScopedData() }
