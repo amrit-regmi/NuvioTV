@@ -381,8 +381,8 @@ android {
             keepDebugSymbols += "**/libnuvio_usenet.so"
             // Audio Sync uses the JNI API; these unused native APIs duplicate runtime code.
             excludes += listOf("lib/*/libsherpa-onnx-c-api.so", "lib/*/libsherpa-onnx-cxx-api.so")
-            // CineX: features not used (UI hidden) -> their native engines are not shipped
-            excludes += listOf("lib/*/libnuvio_usenet.so", "lib/*/libnuvio_engine.so", "lib/*/libonnxruntime.so", "lib/*/libsherpa-onnx-jni.so")
+            // CineX: Usenet and torrent features hidden -> their native engines are not shipped
+            excludes += listOf("lib/*/libnuvio_usenet.so", "lib/*/libnuvio_engine.so")
             // Keep one consistent native set across dependencies.
             pickFirsts += listOf(
                 "lib/*/libc++_shared.so",

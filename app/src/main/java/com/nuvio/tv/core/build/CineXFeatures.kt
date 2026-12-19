@@ -2,7 +2,7 @@ package com.nuvio.tv.core.build
 
 /**
  * CineX: upstream features we do not use. Their screens and entry points are hidden, and the
- * native engines behind them (Usenet, torrent, speech recognition) are not shipped in the APK.
+ * native engines behind them (Usenet, torrent) are not shipped in the APK.
  * Everything here is a compile-time constant, so hidden UI is removed by R8.
  */
 object CineXFeatures {
@@ -14,8 +14,8 @@ object CineXFeatures {
     const val USENET = false
     /** Built-in torrent / P2P engine. */
     const val P2P_ENGINE = false
-    /** Audio-based automatic subtitle sync (speech recognition models). */
-    const val AUDIO_SUBTITLE_SYNC = false
+    /** Audio-based subtitle sync (on-device speech recognition). Opt-in setting; model downloaded on demand. */
+    const val AUDIO_SUBTITLE_SYNC = true
     /** Plex / Jellyfin / Silo media servers. */
     const val MEDIA_SERVERS = false
     /** Nuvio supporters, donations and membership (nuvio.tv). */
