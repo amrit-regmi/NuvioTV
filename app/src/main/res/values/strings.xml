@@ -3661,6 +3661,7 @@
         <item quantity="other">%d clips</item>
     </plurals>
     <!-- CineX: download sheet -->
+    <string name="stream_download_close">Close</string>
     <string name="stream_download_downloading">Downloading</string>
     <string name="stream_download_eta">Ready in %1$d min</string>
     <string name="stream_download_failed">Download failed</string>

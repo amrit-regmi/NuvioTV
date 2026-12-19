@@ -166,6 +166,10 @@ fun StreamScreen(
     val streamBadgeSettings by viewModel.streamBadgeSettings.collectAsStateWithLifecycle(
         initialValue = StreamBadgeSettings()
     )
+    // CineX: stream queued for download on the shared TorBox account.
+    val activeDownload by viewModel.activeDownload.collectAsStateWithLifecycle(initialValue = null)
+    var showDownloadSheet by remember { mutableStateOf(false) }
+    var isStreamable by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     /*
@@ -336,6 +340,12 @@ fun StreamScreen(
             viewModel.awaitStreamLinkCacheSave()
             routeAutoPlay(playbackInfo)
         }
+    }
+
+    LaunchedEffect(uiState.streamQueuedMessage) {
+        val message = uiState.streamQueuedMessage ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        viewModel.onStreamQueuedMessageShown()
     }
 
     LaunchedEffect(uiState.playbackErrorMessage) {
@@ -535,16 +545,28 @@ fun StreamScreen(
                         if (currentIndex >= 0) {
                             focusedStreamIndex = currentIndex
                         }
-                        scope.coroutineLaunch {
-                            val playbackInfo = viewModel.resolveStreamForPlayback(
-                                stream = stream,
-                                progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0
-                            )
-                            if (playbackInfo != null) {
-                                viewModel.persistBingeGroupForStream(stream)
-                                pendingRestoreOnResume = true
-                                routePlayback(playbackInfo)
-                                viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+                        // CineX: the stream being downloaded (or one sharing its hash) opens the
+                        // download sheet; an uncached stream is queued on the shared account.
+                        val streamHash = (stream.infoHash ?: stream.clientResolve?.infoHash)?.lowercase()
+                        val isMatchingActiveDownload = viewModel.isActiveDownload(stream) ||
+                            (streamHash != null && activeDownload?.streamKey == "hash:$streamHash")
+                        if (isMatchingActiveDownload) {
+                            showDownloadSheet = true
+                        } else if (stream.isNonCachedDebridStream()) {
+                            if (activeDownload == null) viewModel.queueStreamForDownload(stream)
+                            showDownloadSheet = true
+                        } else {
+                            scope.coroutineLaunch {
+                                val playbackInfo = viewModel.resolveStreamForPlayback(
+                                    stream = stream,
+                                    progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0
+                                )
+                                if (playbackInfo != null) {
+                                    viewModel.persistBingeGroupForStream(stream)
+                                    pendingRestoreOnResume = true
+                                    routePlayback(playbackInfo)
+                                    viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+                                }
                             }
                         }
                     },
@@ -570,6 +592,63 @@ fun StreamScreen(
             repository = viewModel.rewatchConsentRepository,
             isLocalHost = true
         )
+
+        // CineX: while the sheet is open, check every 30 s whether TorBox can serve the stream yet.
+        LaunchedEffect(showDownloadSheet, activeDownload?.streamKey) {
+            isStreamable = false
+            val download = activeDownload
+            if (!showDownloadSheet || download == null) return@LaunchedEffect
+            if (download.status == com.nuvio.tv.core.debrid.DebridDownloadStatus.READY) {
+                isStreamable = true
+                return@LaunchedEffect
+            }
+            if (download.status != com.nuvio.tv.core.debrid.DebridDownloadStatus.QUEUED &&
+                download.status != com.nuvio.tv.core.debrid.DebridDownloadStatus.DOWNLOADING
+            ) return@LaunchedEffect
+            while (true) {
+                val bufferStream = uiState.filteredStreams.firstOrNull { viewModel.isActiveDownload(it) }
+                if (bufferStream != null) {
+                    val info = runCatching {
+                        viewModel.resolveStreamForPlayback(bufferStream, saveLastLink = false, skipQueueCheck = true)
+                    }.getOrNull()
+                    if (info != null) { isStreamable = true; break }
+                }
+                coroutineDelay(30_000)
+            }
+        }
+
+        val sheetDownload = activeDownload
+        if (showDownloadSheet && sheetDownload != null) {
+            DownloadProgressSheet(
+                downloadState = sheetDownload,
+                isStreamable = isStreamable,
+                onStop = {
+                    isStreamable = false
+                    viewModel.cancelDownload()
+                    showDownloadSheet = false
+                    viewModel.clearAutoPlayOverlay()
+                },
+                onClose = {
+                    isStreamable = false
+                    showDownloadSheet = false
+                    viewModel.clearAutoPlayOverlay()
+                },
+                onStartStreaming = {
+                    val bufferStream = uiState.filteredStreams.firstOrNull { viewModel.isActiveDownload(it) }
+                    if (bufferStream != null) {
+                        scope.coroutineLaunch {
+                            val playbackInfo = viewModel.resolveStreamForPlayback(bufferStream, skipQueueCheck = true)
+                            if (playbackInfo != null) {
+                                showDownloadSheet = false
+                                isStreamable = false
+                                pendingRestoreOnResume = true
+                                routePlayback(playbackInfo)
+                            }
+                        }
+                    }
+                }
+            )
+        }
 
         // Player choice dialog for "Ask every time" preference
         if (showPlayerChoiceDialog && pendingPlaybackInfo != null) {
