@@ -1473,6 +1473,7 @@ class MetaDetailsViewModel @Inject constructor(
             }
 
             val rawRecommendations = when (source) {
+                MoreLikeThisSource.CINEX -> emptyList() // handled above (published early)
                 MoreLikeThisSource.TRAKT -> {
                     runCatching {
                         traktRelatedService.getRelated(
