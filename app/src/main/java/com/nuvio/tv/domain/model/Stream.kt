@@ -301,6 +301,7 @@ data class StreamClientResolve(
     val type: String?,
     val infoHash: String?,
     val fileIdx: Int?,
+    val torrentId: Int? = null, // CineX
     val magnetUri: String?,
     val sources: List<String>?,
     val torrentName: String?,

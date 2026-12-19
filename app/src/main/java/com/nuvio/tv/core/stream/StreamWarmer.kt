@@ -452,10 +452,6 @@ class StreamWarmer @Inject constructor(
                                     Log.d(TAG, "Tier2 warm resolved: key=$key url=${result.url.take(60)}…")
                                     streamAvailabilityRegistry.markAvailable(videoId)
                                 }
-                                DirectDebridResolveResult.RateLimited -> {
-                                    Log.w(TAG, "Tier2 warm: rate-limited, stopping")
-                                    break
-                                }
                                 else -> Log.d(TAG, "Tier2 warm: resolve result=$result for key=$key")
                             }
                         } catch (e: CancellationException) {
@@ -497,10 +493,6 @@ class StreamWarmer @Inject constructor(
                                     )
                                     Log.d(TAG, "Tier2 warm (all-cached) resolved: key=$key url=${result.url.take(60)}…")
                                     streamAvailabilityRegistry.markAvailable(videoId)
-                                }
-                                DirectDebridResolveResult.RateLimited -> {
-                                    Log.w(TAG, "Tier2 warm (all-cached): rate-limited, stopping")
-                                    break
                                 }
                                 else -> Log.d(TAG, "Tier2 warm (all-cached): resolve result=$result for key=$key")
                             }

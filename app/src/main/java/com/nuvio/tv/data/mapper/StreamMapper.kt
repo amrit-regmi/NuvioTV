@@ -59,6 +59,7 @@ fun StreamClientResolveDto.toDomain(): StreamClientResolve = StreamClientResolve
     type = type,
     infoHash = infoHash,
     fileIdx = fileIdx,
+    torrentId = torrentId,
     magnetUri = magnetUri,
     sources = sources,
     torrentName = torrentName,

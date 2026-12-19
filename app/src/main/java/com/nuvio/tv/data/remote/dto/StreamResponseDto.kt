@@ -43,6 +43,8 @@ data class StreamClientResolveDto(
     @Json(name = "type") val type: String? = null,
     @Json(name = "infoHash") val infoHash: String? = null,
     @Json(name = "fileIdx") val fileIdx: Int? = null,
+    // CineX: backend TorBox torrent id (part of the warm-cache key).
+    @Json(name = "torrentId") val torrentId: Int? = null,
     @Json(name = "magnetUri") val magnetUri: String? = null,
     @Json(name = "sources") val sources: List<String>? = null,
     @Json(name = "torrentName") val torrentName: String? = null,

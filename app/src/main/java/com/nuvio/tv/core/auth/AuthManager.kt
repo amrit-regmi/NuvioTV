@@ -157,6 +157,9 @@ class AuthManager @Inject constructor(
     val isAuthenticated: Boolean
         get() = _authState.value is AuthState.FullAccount
 
+    /** CineX: the account's access token, for our backend (reco, ratings, feature gate). */
+    fun currentAccessToken(): String? = auth.currentSessionOrNull()?.accessToken
+
     val currentUserId: String?
         get() = when (val state = _authState.value) {
             is AuthState.FullAccount -> state.userId

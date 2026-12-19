@@ -115,11 +115,13 @@ class SubtitleWarmer @Inject constructor(
             Log.d(TAG, "Pre-fetching subtitles: $url")
             when (val result = safeApiCall(context) { api.getSubtitles(url) }) {
                 is NetworkResult.Success -> {
-                    val subtitles = result.data.subtitles?.map { dto ->
+                    val subtitles = result.data.subtitles?.mapNotNull { dto ->
+                        val url = dto.url?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val lang = (dto.lang ?: dto.language)?.takeIf { it.isNotBlank() } ?: "Unknown"
                         Subtitle(
-                            id = dto.id ?: "${dto.lang}-${dto.url.hashCode()}",
-                            url = dto.url,
-                            lang = dto.lang,
+                            id = dto.id ?: "$lang-${url.hashCode()}",
+                            url = url,
+                            lang = lang,
                             addonName = addon.displayName,
                             addonLogo = addon.logo
                         )
