@@ -228,7 +228,8 @@ internal fun HomeViewModel.removeTruncatedRowCacheEntry(key: String) {
 }
 
 internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
-    val defaultOrder = buildDefaultCatalogOrder(addons)
+    // CineX: reco rows take part in the order like catalogs (after the add-on catalogs by default).
+    val defaultOrder = buildDefaultCatalogOrder(addons) + recoRowKeys
     val collectionKeys = collectionsCache.map { "collection_${it.id}" }
     val allAvailable = (defaultOrder + collectionKeys).toSet()
 

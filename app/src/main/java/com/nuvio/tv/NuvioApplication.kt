@@ -60,6 +60,8 @@ import javax.inject.Inject
 @HiltAndroidApp
 class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
+    // CineX: per-account feature availability from our backend (created early, refreshes on sign-in).
+    @Inject lateinit var featureAvailabilityManager: com.nuvio.tv.core.feature.FeatureAvailabilityManager
     @Inject lateinit var androidTvChannelSyncService: Lazy<AndroidTvChannelSyncService>
     @Inject lateinit var sentrySettingsDataStore: SentrySettingsDataStore
     @Inject lateinit var imagePerformancePreferences: ImagePerformancePreferences

@@ -881,7 +881,9 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
 
     val (computedHomeRows, nextGridItems) = withContext(catalogUpdateComputeDispatcher) {
         val computedHomeRows = buildList {
-            val displayRowsByKey = displayRows.associateBy { it.legacyKey() }
+            // CineX: reco rows are looked up by the same legacy key as catalog rows.
+            val displayRowsByKey = _recoRows.value.associateBy { it.legacyKey() } +
+                displayRows.associateBy { it.legacyKey() }
             // Build a lookup of placeholder descriptors by key for lazy catalogs
             val placeholdersByKey = synchronized(catalogStateLock) {
                 placeholderDescriptors.associateBy { it.catalogKey }

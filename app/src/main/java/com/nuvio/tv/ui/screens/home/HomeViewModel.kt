@@ -104,6 +104,10 @@ class HomeViewModel @Inject constructor(
     internal val calendarRepository: com.nuvio.tv.core.calendar.CalendarRepository,
     internal val trailerPlayerPool: com.nuvio.tv.core.player.TrailerPlayerPool,
     internal val backgroundTrailerController: com.nuvio.tv.core.player.BackgroundTrailerController,
+    // CineX: "For You" rows from our backend.
+    internal val authManager: com.nuvio.tv.core.auth.AuthManager,
+    internal val recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository,
+    internal val featureAvailabilityManager: com.nuvio.tv.core.feature.FeatureAvailabilityManager,
     internal val metaPreviewEnricher: MetaPreviewEnricher = MetaPreviewEnricher(
         tmdbService,
         tmdbMetadataService,
@@ -206,6 +210,10 @@ class HomeViewModel @Inject constructor(
     val lastEnrichedPreview: StateFlow<MetaPreview?> = _lastEnrichedPreview.asStateFlow()
 
     internal val _enrichedPreviews = MutableStateFlow<Map<String, MetaPreview>>(emptyMap())
+
+    // CineX: reco rows (keyed reco_engine_<type>_<id>) and their keys for the catalog order.
+    internal val _recoRows = MutableStateFlow<List<CatalogRow>>(emptyList())
+    @Volatile internal var recoRowKeys: List<String> = emptyList()
     val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = _enrichedPreviews.asStateFlow()
 
     internal fun addEnrichedPreview(id: String, preview: MetaPreview) {
@@ -418,6 +426,7 @@ class HomeViewModel @Inject constructor(
         // previous session's hero backdrop (the nav session end resets it too). Home -> Details ->
         // Back keeps this ViewModel, and the seed.
         HeroBackdropState.reset()
+        observeRecoRows()
         viewModelScope.launch {
             layoutPreferenceDataStore.focusedPosterTrailerContinueInDetails.collect { enabled ->
                 continueTrailerInDetails = enabled
