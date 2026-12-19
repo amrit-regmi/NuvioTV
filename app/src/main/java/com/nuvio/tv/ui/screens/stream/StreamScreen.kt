@@ -1247,6 +1247,16 @@ private fun StreamsList(
     onFocusChanged: (Boolean) -> Unit = {},
     onExpandStreams: () -> Unit = {}
 ) {
+    // CineX: detect this TV's capabilities once for the whole list (codec enumeration is costly).
+    val badgeDeviceContext = LocalContext.current
+    val badgeDeviceCaps = remember {
+        runCatching {
+            val dm = badgeDeviceContext.getSystemService(android.content.Context.DISPLAY_SERVICE)
+                as? android.hardware.display.DisplayManager
+            com.nuvio.tv.core.device.DeviceCapabilityDetector()
+                .detect(dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY), badgeDeviceContext.applicationContext)
+        }.getOrDefault(com.nuvio.tv.core.device.DeviceCapabilityDetector.Snapshot.Unknown)
+    }
     val isRtl = isRtlLayout()
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val restoreFocusRequester = remember { FocusRequester() }
@@ -1443,6 +1453,7 @@ private fun StreamsList(
                     badgePlacement = badgePlacement,
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
                     label = partySourceLabel.takeIf { isPartySource },
+                    deviceCaps = badgeDeviceCaps,
                     onClick = { onStreamSelected(stream) },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester
@@ -1495,7 +1506,9 @@ private fun StreamCard(
     onFocusChanged: ((Boolean) -> Unit)? = null,
     onUpKey: (() -> Unit)? = null,
     outlined: Boolean = false,
-    label: String? = null
+    label: String? = null,
+    // CineX: this TV's capabilities, for the backend streamInfo badges (stream list only).
+    deviceCaps: com.nuvio.tv.core.device.DeviceCapabilityDetector.Snapshot? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -1587,6 +1600,18 @@ private fun StreamCard(
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
                 }
 
+                // CineX: when our backend sends a structured descriptor, show it instead of the raw name.
+                val streamInfo = stream.streamInfo
+                if (streamInfo != null) {
+                    val badgeReleaseName = remember(stream) { com.nuvio.tv.core.badges.StreamReleaseName.of(stream) }
+                    com.nuvio.tv.ui.components.StreamInfoContent(
+                        streamInfo = streamInfo,
+                        isCurrentStream = label != null,
+                        currentLabel = label,
+                        releaseName = badgeReleaseName,
+                        deviceCaps = deviceCaps
+                    )
+                } else {
                 Row(
                     modifier = Modifier.align(streamName.contentTextDirection().toAbsoluteAlignment()),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1621,6 +1646,7 @@ private fun StreamCard(
                             color = NuvioTheme.extendedColors.textSecondary
                         )
                     }
+                }
                 }
 
                 if (hasBadges && badgePlacement == StreamBadgePlacement.BOTTOM) {
