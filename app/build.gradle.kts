@@ -288,8 +288,10 @@ android {
             buildConfigField("String", "CATALOG_ADDON_BASE_URL", "\"${localProperties.getProperty("CATALOG_ADDON_BASE_URL", "")}\"")
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // CineX Beta (-PcinexBeta): no R8 so test builds take minutes, not ~20. Every real
+            // release stays minified; run a full release build before publishing one.
+            isMinifyEnabled = !cinexBeta
+            isShrinkResources = !cinexBeta
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -345,8 +347,9 @@ android {
         abi {
             isEnable = !buildingAppBundle
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = true
+            // CineX Beta: only the living-room TV's ABI.
+            if (cinexBeta) include("armeabi-v7a") else include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = !cinexBeta
         }
     }
 
