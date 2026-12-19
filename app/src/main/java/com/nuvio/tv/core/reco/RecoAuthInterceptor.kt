@@ -60,6 +60,14 @@ class RecoAuthInterceptor(
             return chain.proceed(request)
         }
 
+        // Accounts-service calls (sign-in, QR login, profiles: /rest, /auth, /functions,
+        // /storage) carry the publishable `apikey` and set their own Authorization. They share
+        // this host since the self-host layout, and signing in must work while signed out, so
+        // they pass through untouched.
+        if (request.header("apikey") != null) {
+            return proceedTrackingHealth(chain, request)
+        }
+
         // Don't clobber an Authorization header that a call site already set
         // (existing authed reco calls, or the catalog-addon CATALOG_SECRET client).
         if (request.header("Authorization") != null) {

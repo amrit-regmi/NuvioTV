@@ -844,10 +844,17 @@ open class MainActivity : ComponentActivity() {
                     if (!surfaceContentReady) {
                         // Still loading auth state; nothing to show yet.
                     } else if (
-                        hasSeenAuthQrOnFirstLaunch == false &&
                         authState !is AuthState.FullAccount &&
-                        !onboardingCompletedThisSession
+                        // CineX: private app, no guest use. Signed out always means the sign-in
+                        // screen (1.2.x mustAuthenticate), not only on first launch.
+                        (hasSeenAuthQrOnFirstLaunch == false && !onboardingCompletedThisSession ||
+                            authState is AuthState.SignedOut)
                     ) {
+                        if (authState is AuthState.SignedOut) {
+                            // After a sign-out, let the sign-in screen and profile gate run again.
+                            if (onboardingCompletedThisSession) onboardingCompletedThisSession = false
+                            if (hasSelectedProfileThisSession) hasSelectedProfileThisSession = false
+                        }
                         startupDestination = StartupDestination.Setup
                         AuthQrSignInScreen(
                             onBackPress = { finish() },
