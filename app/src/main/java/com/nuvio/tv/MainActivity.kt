@@ -320,6 +320,10 @@ open class MainActivity : ComponentActivity() {
     @Inject
     lateinit var authManager: AuthManager
 
+    // CineX: report this TV's playback capabilities to our backend (built-in streams).
+    @Inject
+    lateinit var deviceCapabilityRegistrar: com.nuvio.tv.core.device.DeviceCapabilityRegistrar
+
     @Inject
     lateinit var deviceSessionRegistration: DeviceSessionRegistration
 
@@ -1464,6 +1468,9 @@ open class MainActivity : ComponentActivity() {
         val firstResume = isFirstResumeAfterCreate
         if (firstResume) {
             isFirstResumeAfterCreate = false
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                deviceCapabilityRegistrar.detectAndRegister()
+            }
             val syncDispatched = java.util.concurrent.atomic.AtomicBoolean(false)
             val dispatchOnce = {
                 if (syncDispatched.compareAndSet(false, true)) {
