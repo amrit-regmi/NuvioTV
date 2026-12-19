@@ -47,7 +47,9 @@ data class Meta(
     val hasLogo: Boolean? = null,
     val hasLinks: Boolean? = null,
     val hasVideos: Boolean? = null,
-    val seasonPosters: Map<Int, String> = emptyMap()
+    val seasonPosters: Map<Int, String> = emptyMap(),
+    // CineX: availability from our catalog add-on ("instant"/"queueable"/"unavailable").
+    val streamStatus: StreamStatus = StreamStatus.UNKNOWN
 ) {
     val apiType: String
         get() = type.toApiString(rawType)

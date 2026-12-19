@@ -848,7 +848,9 @@ private fun MetaInfoRow(
         }
 
         // Secondary row: Runtime, Age Rating, Status, Country, Language
-        if (ageRatingBadge != null || statusBadge != null || secondaryItems.isNotEmpty()) {
+        // CineX (from 1.2.x): "No streams" pill when our backend knows no playable stream.
+        val showNoStreamsPill = meta.streamStatus == com.nuvio.tv.domain.model.StreamStatus.UNAVAILABLE
+        if (ageRatingBadge != null || statusBadge != null || showNoStreamsPill || secondaryItems.isNotEmpty()) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                 verticalAlignment = Alignment.CenterVertically
@@ -871,7 +873,13 @@ private fun MetaInfoRow(
                         )
                     }
                 }
-                if ((ageRatingBadge != null || statusBadge != null) && secondaryItems.isNotEmpty()) {
+                if (showNoStreamsPill) {
+                    HeroMetaBadge(
+                        text = stringResource(R.string.stream_status_unavailable_pill),
+                        contentColor = NuvioTheme.colors.Error
+                    )
+                }
+                if ((ageRatingBadge != null || statusBadge != null || showNoStreamsPill) && secondaryItems.isNotEmpty()) {
                     MetaInfoDivider()
                 }
                 secondaryItems.forEachIndexed { index, value ->

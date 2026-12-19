@@ -48,7 +48,8 @@ data class MetaDto(
     @Json(name = "_hasLandscapePoster") val hasLandscapePoster: Boolean? = null,
     @Json(name = "_hasLogo") val hasLogo: Boolean? = null,
     @Json(name = "_hasLinks") val hasLinks: Boolean? = null,
-    @Json(name = "_hasVideos") val hasVideos: Boolean? = null
+    @Json(name = "_hasVideos") val hasVideos: Boolean? = null,
+    @Json(name = "streamStatus") val streamStatus: String? = null
 )
 
 @JsonClass(generateAdapter = true)

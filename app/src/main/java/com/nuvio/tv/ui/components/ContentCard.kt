@@ -638,6 +638,26 @@ fun ContentCard(
                             .zIndex(2f)
                     )
                 }
+
+                // CineX (from 1.2.x): compact corner chip when our backend knows no playable
+                // stream (not out yet, or only cam/fake copies). Poster art stays full color.
+                if (item.streamStatus == com.nuvio.tv.domain.model.StreamStatus.UNAVAILABLE &&
+                    item.poster != PLACEHOLDER_IMAGE_URL
+                ) {
+                    Text(
+                        text = stringResource(R.string.stream_status_unavailable_pill),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NuvioTheme.colors.Error,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = NuvioTheme.spacing.sm, top = NuvioTheme.spacing.sm)
+                            .zIndex(2f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xxs)
+                    )
+                }
             }
         }
 

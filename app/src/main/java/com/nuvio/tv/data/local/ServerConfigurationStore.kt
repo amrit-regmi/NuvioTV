@@ -71,7 +71,10 @@ class ServerConfigurationStore @Inject constructor(
         fallbackBackendUrl = BuildConfig.SUPABASE_FALLBACK_URL.trim().trimEnd('/').takeIf { it.isNotBlank() },
         tvLoginWebBaseUrl = BuildConfig.TV_LOGIN_WEB_BASE_URL,
         deviceLoginWebBaseUrl = BuildConfig.DEVICE_LOGIN_WEB_BASE_URL,
+        // CineX: no separate avatar CDN; avatars live in the account server's public bucket
+        // (same rule as a custom server). Without this the URL is a bare file name and never loads.
         avatarPublicBaseUrl = BuildConfig.AVATAR_PUBLIC_BASE_URL.trimEnd('/').takeIf { it.isNotBlank() }
+            ?: "${BuildConfig.SUPABASE_URL.trimEnd('/')}/storage/v1/object/public/avatars"
     )
 
     private companion object {

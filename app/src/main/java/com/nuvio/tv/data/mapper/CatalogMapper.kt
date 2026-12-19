@@ -37,6 +37,7 @@ fun MetaPreviewDto.toDomainOrNull(catalogType: String, sourceAddonBaseUrl: Strin
         trailers = mapTrailers(trailers, trailerStreams),
         trailerYtIds = collectTrailerYtIds(trailers, trailerStreams),
         trailerUrls = collectTrailerUrls(trailers, trailerStreams),
-        sourceAddonBaseUrl = sourceAddonBaseUrl
+        sourceAddonBaseUrl = sourceAddonBaseUrl,
+        streamStatus = com.nuvio.tv.domain.model.StreamStatus.fromString(streamStatus)
     )
 }

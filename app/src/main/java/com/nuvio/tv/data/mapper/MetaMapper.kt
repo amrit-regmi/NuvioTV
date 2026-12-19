@@ -69,7 +69,8 @@ fun MetaDto.toDomain(episodeLabel: String = "Episode"): Meta {
         hasLogo = hasLogo,
         hasLinks = hasLinks,
         hasVideos = hasVideos,
-        seasonPosters = mapSeasonPosters(appExtras, videoList)
+        seasonPosters = mapSeasonPosters(appExtras, videoList),
+        streamStatus = com.nuvio.tv.domain.model.StreamStatus.fromString(streamStatus)
     )
 }
 
