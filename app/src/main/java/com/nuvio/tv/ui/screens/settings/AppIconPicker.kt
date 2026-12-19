@@ -245,21 +245,21 @@ private fun AppIconOptionCard(
 internal val AppIconOption.iconResource: Int
     get() = when (this) {
         AppIconOption.ORIGINAL -> R.mipmap.ic_launcher
-        AppIconOption.ARCTIC_BLUE -> R.mipmap.ic_launcher_arctic_blue
-        AppIconOption.EMERALD -> R.mipmap.ic_launcher_emerald
-        AppIconOption.ROSE_GOLD -> R.mipmap.ic_launcher_rose_gold
-        AppIconOption.COPPER -> R.mipmap.ic_launcher_copper
-        AppIconOption.GRAPHITE -> R.mipmap.ic_launcher_graphite
+        AppIconOption.ARCTIC_BLUE -> R.mipmap.ic_launcher
+        AppIconOption.EMERALD -> R.mipmap.ic_launcher
+        AppIconOption.ROSE_GOLD -> R.mipmap.ic_launcher
+        AppIconOption.COPPER -> R.mipmap.ic_launcher
+        AppIconOption.GRAPHITE -> R.mipmap.ic_launcher
     }
 
 internal val AppIconOption.bannerResource: Int
     get() = when (this) {
         AppIconOption.ORIGINAL -> R.mipmap.banner
-        AppIconOption.ARCTIC_BLUE -> R.mipmap.banner_arctic_blue
-        AppIconOption.EMERALD -> R.mipmap.banner_emerald
-        AppIconOption.ROSE_GOLD -> R.mipmap.banner_rose_gold
-        AppIconOption.COPPER -> R.mipmap.banner_copper
-        AppIconOption.GRAPHITE -> R.mipmap.banner_graphite
+        AppIconOption.ARCTIC_BLUE -> R.mipmap.banner
+        AppIconOption.EMERALD -> R.mipmap.banner
+        AppIconOption.ROSE_GOLD -> R.mipmap.banner
+        AppIconOption.COPPER -> R.mipmap.banner
+        AppIconOption.GRAPHITE -> R.mipmap.banner
     }
 
 @Composable

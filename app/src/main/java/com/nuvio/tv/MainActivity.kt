@@ -413,7 +413,7 @@ open class MainActivity : ComponentActivity() {
         val (animationRes, iconRes) = theme.obtainStyledAttributes(
             intArrayOf(R.attr.launchAnimation, SplashR.attr.windowSplashScreenAnimatedIcon)
         ).use {
-            it.getResourceId(0, 0) to it.getResourceId(1, R.drawable.ic_splash_logo)
+            it.getResourceId(0, 0) to it.getResourceId(1, R.drawable.splash_icon)
         }
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
