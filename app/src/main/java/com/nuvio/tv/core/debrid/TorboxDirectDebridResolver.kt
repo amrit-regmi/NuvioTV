@@ -21,16 +21,28 @@ private const val TAG = "TorboxResolver"
 class TorboxDirectDebridResolver @Inject constructor(
     private val dataStore: DebridSettingsDataStore,
     private val api: TorboxApi,
-    private val fileSelector: TorboxFileSelector
+    private val fileSelector: TorboxFileSelector,
+    private val sharedTorboxKeyService: SharedTorboxKeyService,
+    private val authManager: com.nuvio.tv.core.auth.AuthManager
 ) {
+    /**
+     * CineX: the user's own TorBox key first; otherwise the shared key from our backend, only for
+     * a signed-in account (never for a signed-out or anonymous session).
+     */
+    private suspend fun resolveApiKey(): String? {
+        val userKey = dataStore.settings.first().torboxApiKey.trim()
+        if (userKey.isNotBlank()) return userKey
+        if (!authManager.isAuthenticated) return null
+        return sharedTorboxKeyService.getKey()
+    }
+
     suspend fun resolve(
         stream: Stream,
         season: Int?,
         episode: Int?
     ): DirectDebridResolveResult {
         val resolve = stream.clientResolve ?: return DirectDebridResolveResult.Error
-        val apiKey = dataStore.settings.first().torboxApiKey.trim()
-        if (apiKey.isBlank()) return DirectDebridResolveResult.MissingApiKey
+        val apiKey = resolveApiKey() ?: return DirectDebridResolveResult.MissingApiKey
         val magnet = resolve.magnetUri?.takeIf { it.isNotBlank() }
             ?: buildMagnetUri(resolve)
             ?: return DirectDebridResolveResult.Stale

@@ -171,7 +171,9 @@ class TorboxDirectDebridResolverTest {
         return TorboxDirectDebridResolver(
             dataStore = dataStore,
             api = api,
-            fileSelector = TorboxFileSelector()
+            fileSelector = TorboxFileSelector(),
+            sharedTorboxKeyService = mockk(relaxed = true),
+            authManager = mockk(relaxed = true)
         )
     }
 

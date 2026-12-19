@@ -17,14 +17,23 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val SHARED_TORBOX_CACHE_MARKER = "cinex-shared-torbox"
+
 @Singleton
 class DirectDebridResolver @Inject constructor(
     private val dataStore: DebridSettingsDataStore,
     private val torboxResolver: TorboxDirectDebridResolver,
     private val realDebridResolver: RealDebridDirectDebridResolver,
     private val premiumizeResolver: PremiumizeDirectDebridResolver,
-    private val localDebridService: LocalDebridService
+    private val localDebridService: LocalDebridService,
+    private val sharedTorboxKeyService: SharedTorboxKeyService,
+    private val authManager: com.nuvio.tv.core.auth.AuthManager
 ) {
+    // CineX built-in streams: TorBox links resolve with the shared key from our backend when the
+    // user has no key of their own. Only for a signed-in account; the user's own key path is unchanged.
+    private fun sharedTorboxAvailable(): Boolean =
+        sharedTorboxKeyService.isConfigured() && authManager.isAuthenticated
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
     private val resolvedCache = mutableMapOf<String, CachedDirectDebridResolve>()
@@ -124,14 +133,19 @@ class DirectDebridResolver @Inject constructor(
 
     suspend fun shouldResolveToPlayableStream(stream: Stream): Boolean {
         val settings = dataStore.settings.first()
-        if (!settings.canResolvePlayableLinks) return false
         if (stream.needsLocalDebridResolve()) {
+            if (!settings.canResolvePlayableLinks) return false
             return localTorrentResolveCredential(settings) != null
         }
         if (!stream.isDirectDebrid() || stream.getStreamUrl() != null) return false
         val providerId = DebridProviders.byId(stream.clientResolve?.service)?.id ?: return false
-        return providerId == settings.activeResolverProviderId &&
+        if (settings.canResolvePlayableLinks &&
+            providerId == settings.activeResolverProviderId &&
             settings.apiKeyFor(providerId).isNotBlank()
+        ) {
+            return true
+        }
+        return providerId == DebridProviders.TORBOX_ID && sharedTorboxAvailable()
     }
 
     private suspend fun getCachedResult(cacheKey: String): DirectDebridResolveResult.Success? =
@@ -183,8 +197,12 @@ class DirectDebridResolver @Inject constructor(
         val resolve = clientResolve ?: return null
         val providerId = DebridProviders.byId(resolve.service)?.id ?: return null
         val settings = dataStore.settings.first()
-        if (!settings.canResolvePlayableLinks || providerId != settings.activeResolverProviderId) return null
-        val apiKey = settings.apiKeyFor(providerId).trim().takeIf { it.isNotBlank() } ?: return null
+        val ownKey = settings.apiKeyFor(providerId).trim()
+            .takeIf { settings.canResolvePlayableLinks && providerId == settings.activeResolverProviderId && it.isNotBlank() }
+        // CineX: links resolved with the shared TorBox key are cached under a fixed marker.
+        val apiKey = ownKey
+            ?: SHARED_TORBOX_CACHE_MARKER.takeIf { providerId == DebridProviders.TORBOX_ID && sharedTorboxAvailable() }
+            ?: return null
         val identity = resolve.infoHash
             ?: resolve.magnetUri
             ?: resolve.torrentName
