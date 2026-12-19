@@ -3678,6 +3678,13 @@
     <string name="stream_force_fetch_wait">Please wait a moment before trying again.</string>
     <string name="stream_force_fetch_failed">Couldn\'t refresh streams. Try again later.</string>
     <string name="stream_force_fetch_none">No new streams found yet. Try again shortly.</string>
+    <!-- CineX: personalize nudge -->
+    <string name="personalize_nudge_title">Personalize your recommendations</string>
+    <string name="personalize_nudge_body">Scan the code with your phone to set up personalized recommendations on the web, or do it later anytime from your account settings.</string>
+    <string name="personalize_nudge_url_hint">hamrocinema.regmig.com</string>
+    <string name="personalize_nudge_dismiss">Maybe later</string>
+    <string name="personalize_nudge_dont_show">Do not show this again</string>
+    <string name="personalize_nudge_dont_show_hint">You can always do this from the Profile Screen → Personalize.</string>
     <!-- CineX: shares / inbox -->
     <string name="nav_inbox">Inbox</string>
     <string name="poster_options_error_load_recipients_failed">Failed to load recipients</string>

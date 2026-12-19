@@ -253,6 +253,9 @@ private const val SIDEBAR_FOCUS_RECOVERY_ATTEMPTS = 15
 
 private const val MAX_SUPPORTED_FONT_SCALE = 1.15f
 
+// CineX: web personalization page (fallback when a per-profile link can't be minted).
+private const val PERSONALIZE_WEB_URL = "https://hamrocinema.regmig.com/configure/settings#sec-personalization"
+
 data class DrawerItem(
     val route: String,
     val label: String,
@@ -333,6 +336,10 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var appOnboardingDataStore: AppOnboardingDataStore
+
+    // CineX: mints a per-profile web configure link for the personalize nudge QR.
+    @Inject
+    lateinit var recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository
 
     @Inject
     lateinit var avatarRepository: AvatarRepository
@@ -464,6 +471,8 @@ open class MainActivity : ComponentActivity() {
                 appOnboardingDataStore.hasSeenAuthQrOnFirstLaunch.map<Boolean, Boolean?> { it }
             }
             val hasSeenAuthQrOnFirstLaunch by hasSeenAuthQrFlow.collectAsState(initial = null)
+            // CineX: personalize nudge flag (initial true = never flash it before the real value)
+            val hasSeenPersonalizeNudge by appOnboardingDataStore.hasSeenPersonalizeNudge.collectAsState(initial = true)
             val authState by authManager.authState.collectAsState()
             val context = LocalContext.current
 
@@ -1394,6 +1403,36 @@ open class MainActivity : ComponentActivity() {
                                     message = ov.message ?: stringResource(R.string.external_auto_next_loading),
                                     progress = ov.progress,
                                     modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            // CineX: once per profile after sign-in, point to web personalization (QR).
+                            // The flag is saved when it opens (so it never auto-shows twice); a local
+                            // latch keeps it open until dismissed, since the saved flag hides the trigger.
+                            var personalizeNudgeOpen by remember(activeProfileId) { mutableStateOf(false) }
+                            val personalizeNudgeDue = com.nuvio.tv.BuildConfig.RECO_MODE == "private" &&
+                                authState is AuthState.FullAccount &&
+                                !hasSeenPersonalizeNudge &&
+                                autoNextOverlay == null
+                            LaunchedEffect(personalizeNudgeDue, activeProfileId) {
+                                if (personalizeNudgeDue) {
+                                    personalizeNudgeOpen = true
+                                    appOnboardingDataStore.setHasSeenPersonalizeNudge(true)
+                                }
+                            }
+                            if (personalizeNudgeOpen && autoNextOverlay == null) {
+                                var personalizeUrl by remember(activeProfileId) { mutableStateOf(PERSONALIZE_WEB_URL) }
+                                LaunchedEffect(activeProfileId) {
+                                    val token = authManager.currentAccessToken()
+                                    if (token != null) {
+                                        recommendationRepository.issueProfileToken(token, activeProfileId)
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?.let { personalizeUrl = it }
+                                    }
+                                }
+                                com.nuvio.tv.ui.screens.onboarding.PersonalizeNudgeDialog(
+                                    personalizeUrl = personalizeUrl,
+                                    onDismiss = { _ -> personalizeNudgeOpen = false }
                                 )
                             }
 

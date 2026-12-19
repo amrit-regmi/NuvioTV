@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,7 +22,8 @@ private val Context.appOnboardingDataStore: DataStore<Preferences> by preference
 
 @Singleton
 class AppOnboardingDataStore @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val profileManager: com.nuvio.tv.core.profile.ProfileManager // CineX
 ) {
     private val dataStore = context.appOnboardingDataStore
     private val hasSeenAuthQrOnFirstLaunchKey = booleanPreferencesKey("has_seen_auth_qr_on_first_launch")
@@ -34,5 +36,20 @@ class AppOnboardingDataStore @Inject constructor(
         dataStore.edit { prefs ->
             prefs[hasSeenAuthQrOnFirstLaunchKey] = value
         }
+    }
+
+    // CineX: one-time "Personalize your recommendations" nudge, per profile.
+    private fun hasSeenPersonalizeNudgeKey(profileId: Int) =
+        booleanPreferencesKey("has_seen_personalize_nudge_p$profileId")
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val hasSeenPersonalizeNudge: Flow<Boolean> =
+        profileManager.activeProfileId.flatMapLatest { pid ->
+            dataStore.data.map { prefs -> prefs[hasSeenPersonalizeNudgeKey(pid)] ?: false }
+        }
+
+    suspend fun setHasSeenPersonalizeNudge(value: Boolean) {
+        val pid = profileManager.activeProfileId.value
+        dataStore.edit { prefs -> prefs[hasSeenPersonalizeNudgeKey(pid)] = value }
     }
 }
