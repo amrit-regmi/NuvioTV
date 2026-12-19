@@ -86,9 +86,33 @@ class SkipIntroRepository @Inject constructor(
         return fetchFromBackend(type = "series", id = "$imdbId:$season:$episode").also { cache[cacheKey] = it }
     }
 
-    suspend fun getSkipIntervalsForMal(malId: String, episode: Int): List<SkipInterval> = emptyList()
+    suspend fun getSkipIntervalsForMal(
+        malId: String,
+        episode: Int,
+        imdbId: String? = null,
+        imdbSeason: Int? = null,
+        imdbEpisode: Int? = null
+    ): List<SkipInterval> =
+        // Our backend keys on the imdb id; use it when the caller knows it.
+        if (imdbId != null && imdbSeason != null && imdbEpisode != null) {
+            getSkipIntervals(imdbId, imdbSeason, imdbEpisode)
+        } else {
+            emptyList()
+        }
 
-    suspend fun getSkipIntervalsForKitsu(kitsuId: String, episode: Int): List<SkipInterval> = emptyList()
+    suspend fun getSkipIntervalsForKitsu(
+        kitsuId: String,
+        episode: Int,
+        imdbId: String? = null,
+        imdbSeason: Int? = null,
+        imdbEpisode: Int? = null
+    ): List<SkipInterval> =
+        // Our backend keys on the imdb id; use it when the caller knows it.
+        if (imdbId != null && imdbSeason != null && imdbEpisode != null) {
+            getSkipIntervals(imdbId, imdbSeason, imdbEpisode)
+        } else {
+            emptyList()
+        }
 
     private suspend fun fetchFromBackend(type: String, id: String): List<SkipInterval> {
         return try {
