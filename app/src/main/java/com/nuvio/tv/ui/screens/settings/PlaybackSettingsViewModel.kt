@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.settings
 
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import androidx.lifecycle.ViewModel
 import androidx.media3.common.util.UnstableApi
 import com.nuvio.tv.core.plugin.PluginManager
@@ -53,8 +55,39 @@ class PlaybackSettingsViewModel @Inject constructor(
     private val pluginManager: PluginManager,
     private val torrentSettings: TorrentSettings,
     private val torrentService: TorrentService,
-    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings
+    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings,
+    // CineX: subtitle languages are mirrored to our backend (it uses them for prewarm + ordering)
+    private val recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository,
+    private val authManager: com.nuvio.tv.core.auth.AuthManager,
+    private val profileManager: com.nuvio.tv.core.profile.ProfileManager
 ) : ViewModel() {
+
+    // ---- CineX: subtitle language pair <-> our backend (/configure/subtitle-langs) ----
+    init {
+        // Prefill from the server-saved value when playback settings open (best-effort).
+        viewModelScope.launch { syncSubtitleLangsFromBackend() }
+    }
+
+    private fun activeProfileIdString(): String = profileManager.activeProfileId.value.toString()
+
+    private suspend fun syncSubtitleLangsFromBackend() {
+        if (com.nuvio.tv.BuildConfig.RECO_MODE != "private") return
+        val token = authManager.currentAccessToken() ?: return
+        val pref = recommendationRepository.fetchSubtitleLangs(token, activeProfileIdString()) ?: return
+        pref.primary?.takeIf { it.isNotBlank() }?.let { playerSettingsDataStore.setSubtitlePreferredLanguage(it) }
+        playerSettingsDataStore.setSubtitleSecondaryLanguage(pref.secondary?.takeIf { it.isNotBlank() })
+    }
+
+    private suspend fun pushSubtitleLangsToBackend(primary: String, secondary: String?) {
+        if (com.nuvio.tv.BuildConfig.RECO_MODE != "private") return
+        val token = authManager.currentAccessToken() ?: return
+        recommendationRepository.setSubtitleLangs(
+            bearerToken = token,
+            primary = primary,
+            secondary = secondary?.takeIf { it.isNotBlank() },
+            profileId = activeProfileIdString()
+        )
+    }
 
     val playerSettings: Flow<PlayerSettings> = playerSettingsDataStore.playerSettings
     val transparentLetterbox: Flow<Boolean> = deviceLocalPlayerPreferences.transparentLetterbox
@@ -290,10 +323,12 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setSubtitlePreferredLanguage(language: String) {
         playerSettingsDataStore.setSubtitlePreferredLanguage(language)
+        pushSubtitleLangsToBackend(language, playerSettings.first().subtitleStyle.secondaryPreferredLanguage) // CineX
     }
 
     suspend fun setSubtitleSecondaryLanguage(language: String?) {
         playerSettingsDataStore.setSubtitleSecondaryLanguage(language)
+        pushSubtitleLangsToBackend(playerSettings.first().subtitleStyle.preferredLanguage, language) // CineX
     }
 
     suspend fun setUseForcedSubtitles(enabled: Boolean) {
