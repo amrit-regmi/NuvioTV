@@ -47,7 +47,9 @@ class ProfileSyncService @Inject constructor(
     private val authManager: AuthManager,
     private val postgrest: Postgrest,
     private val profileManager: ProfileManager,
-    private val syncClientIdentity: SyncClientIdentity
+    private val syncClientIdentity: SyncClientIdentity,
+    // CineX: purge the deleted profile's personalised data on our backend.
+    private val recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository
 ) {
     private val pullMutex = Mutex()
     private var pullFreshness = ProfilePullFreshness()
@@ -149,6 +151,12 @@ class ProfileSyncService @Inject constructor(
 
     suspend fun deleteProfileData(profileId: Int): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            // CineX: resolve the profile's uuid before deleting, so our backend can purge it.
+            val profileUuid: String? = runCatching {
+                withJwtRefreshRetry { postgrest.rpc("sync_pull_profiles") }
+                    .decodeList<SupabaseProfile>()
+                    .firstOrNull { it.profileIndex == profileId }?.id
+            }.getOrNull()
             val params = buildJsonObject {
                 put("p_profile_id", profileId)
                 putSyncOriginClientId(syncClientIdentity)
@@ -158,6 +166,15 @@ class ProfileSyncService @Inject constructor(
             }
 
             Log.d(TAG, "Deleted remote data for profile $profileId")
+
+            // CineX: our backend drops this profile's personalised data (training data is kept).
+            val jwt = authManager.currentAccessToken()
+            if (profileUuid != null && jwt != null) {
+                val purged = recommendationRepository.deleteProfile(jwt, profileUuid)
+                Log.d(TAG, "Backend purge for deleted profile: success=$purged")
+            } else {
+                Log.w(TAG, "Backend purge skipped (profile uuid or token missing)")
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to delete remote profile data for profile $profileId", e)
