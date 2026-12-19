@@ -68,6 +68,11 @@ abstract class TrackingModule {
     @IntoSet
     abstract fun bindSimklRatings(provider: SimklRatings): TrackingRatingProvider
 
+    // CineX
+    @Binds
+    @IntoSet
+    abstract fun bindCineXRatings(provider: com.nuvio.tv.core.reco.CineXRatings): TrackingRatingProvider
+
     @Binds
     @IntoSet
     abstract fun bindTraktRatings(provider: TraktRatings): TrackingRatingProvider

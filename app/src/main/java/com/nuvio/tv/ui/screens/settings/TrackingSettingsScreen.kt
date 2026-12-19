@@ -124,7 +124,7 @@ fun TrackingSettingsContent(
         val connected = when (dismissOnConnected) {
             TrackingProviderId.TRAKT -> traktState.mode == TraktConnectionMode.CONNECTED
             TrackingProviderId.SIMKL -> simklState.mode == SimklConnectionMode.CONNECTED
-            TrackingProviderId.MDBLIST -> mdbListState.isConnected
+            TrackingProviderId.MDBLIST, TrackingProviderId.CINEX -> mdbListState.isConnected
             null -> false
         }
         if (activeProvider == dismissOnConnected && connected) {
@@ -156,7 +156,7 @@ fun TrackingSettingsContent(
         restoreFocusTarget = when (provider) {
             TrackingProviderId.TRAKT -> TrackingFocusTarget.TRAKT
             TrackingProviderId.SIMKL -> TrackingFocusTarget.SIMKL
-            TrackingProviderId.MDBLIST -> TrackingFocusTarget.MDBLIST
+            TrackingProviderId.MDBLIST, TrackingProviderId.CINEX -> TrackingFocusTarget.MDBLIST
         }
         activeProvider = provider
         disconnectProvider = null
@@ -181,7 +181,7 @@ fun TrackingSettingsContent(
                     }
                 }
             }
-            TrackingProviderId.MDBLIST -> {
+            TrackingProviderId.MDBLIST, TrackingProviderId.CINEX -> {
                 if (mdbListState.isConnected) {
                     dismissOnConnected = null
                     mdbListViewModel.onAccountOpened()
@@ -286,7 +286,7 @@ fun TrackingSettingsContent(
                 }
             )
         }
-        TrackingProviderId.MDBLIST -> {
+        TrackingProviderId.MDBLIST, TrackingProviderId.CINEX -> {
             MdbListAccountDialog(
                 state = mdbListState,
                 onStartConnection = mdbListViewModel::onConnect,
@@ -317,14 +317,14 @@ fun TrackingSettingsContent(
                 when (provider) {
                     TrackingProviderId.TRAKT -> R.string.trakt_disconnect_title
                     TrackingProviderId.SIMKL -> R.string.simkl_disconnect_title
-                    TrackingProviderId.MDBLIST -> R.string.mdblist_disconnect_title
+                    TrackingProviderId.MDBLIST, TrackingProviderId.CINEX -> R.string.mdblist_disconnect_title
                 }
             ),
             subtitle = stringResource(
                 when (provider) {
                     TrackingProviderId.TRAKT -> R.string.trakt_disconnect_subtitle
                     TrackingProviderId.SIMKL -> R.string.simkl_disconnect_subtitle
-                    TrackingProviderId.MDBLIST -> R.string.mdblist_disconnect_subtitle
+                    TrackingProviderId.MDBLIST, TrackingProviderId.CINEX -> R.string.mdblist_disconnect_subtitle
                 }
             ),
             width = 520.dp,
@@ -345,7 +345,7 @@ fun TrackingSettingsContent(
                         when (provider) {
                             TrackingProviderId.TRAKT -> traktViewModel.onDisconnectClick()
                             TrackingProviderId.SIMKL -> simklViewModel.onDisconnect()
-                            TrackingProviderId.MDBLIST -> mdbListViewModel.onDisconnect()
+                            TrackingProviderId.MDBLIST, TrackingProviderId.CINEX -> mdbListViewModel.onDisconnect()
                         }
                     },
                     primary = true
@@ -914,6 +914,7 @@ private fun ratingSourceLabel(source: TrackingProviderId?): String = when (sourc
     TrackingProviderId.TRAKT -> stringResource(R.string.trakt_name)
     TrackingProviderId.SIMKL -> stringResource(R.string.simkl_name)
     TrackingProviderId.MDBLIST -> stringResource(R.string.mdblist_name)
+    TrackingProviderId.CINEX -> stringResource(R.string.app_name)
     null -> stringResource(R.string.trakt_setting_off)
 }
 
@@ -921,6 +922,7 @@ private fun ratingSourceLabel(source: TrackingProviderId?): String = when (sourc
 private fun ratingSourceDescription(source: TrackingProviderId): String? = when (source) {
     TrackingProviderId.SIMKL -> stringResource(R.string.tracking_ratings_simkl_description)
     TrackingProviderId.MDBLIST -> stringResource(R.string.tracking_ratings_mdblist_description)
+    TrackingProviderId.CINEX -> null
     TrackingProviderId.TRAKT -> stringResource(R.string.tracking_ratings_trakt_description)
 }
 

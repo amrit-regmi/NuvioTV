@@ -14,6 +14,7 @@ fun trackingSourceTitle(trackingProviderId: String?): String = stringResource(
         TrackingProviderId.TRAKT -> R.string.trakt_name
         TrackingProviderId.SIMKL -> R.string.simkl_name
         TrackingProviderId.MDBLIST -> R.string.mdblist_name
+        TrackingProviderId.CINEX -> R.string.app_name
         null -> R.string.library_title
     }
 )

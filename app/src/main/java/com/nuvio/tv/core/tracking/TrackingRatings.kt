@@ -94,6 +94,10 @@ class TrackingRatings @Inject constructor(
         providersById.keys.filter { it in connected }.sortedBy { it.ordinal }
 
     private fun provider(media: TrackingMediaReference): TrackingRatingProvider? {
+        // CineX: in private mode ratings go to our backend (third-party trackers are hidden).
+        if (com.nuvio.tv.BuildConfig.RECO_MODE == "private") {
+            return providersById[TrackingProviderId.CINEX]?.takeIf { it.supports(media) }
+        }
         val source = source.value ?: return null
         if (!trackingProviders.isAuthenticated(source)) return null
         return providersById[source]?.takeIf { it.supports(media) }
