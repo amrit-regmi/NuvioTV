@@ -3707,6 +3707,7 @@
     <string name="inbox_deny">Deny</string>
     <string name="poster_options_recommend_to">Recommend to…</string>
     <string name="poster_options_recommend_no_recipients">No one has allowed you to send recommendations yet. Add this in Settings → Receive recommendations from.</string>
+    <string name="stream_status_unavailable_pill">No streams</string>
     <string name="trakt_rating_dislike">Dislike</string>
     <string name="trakt_rating_like">Like</string>
     <string name="trakt_rating_love">Love</string>
