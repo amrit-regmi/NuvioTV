@@ -114,7 +114,9 @@ class PlayerRuntimeController(
     internal val party: com.nuvio.tv.core.party.PartyRepository,
     internal val profileId: Int,
     internal val savedStateHandle: SavedStateHandle,
-    internal val scope: CoroutineScope
+    internal val scope: CoroutineScope,
+    // CineX: pre-warms the next episode's streams (null in tests)
+    internal val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer? = null
 ) {
 
     /** Resolved once so every `context.getString(...)` here follows the app language. */

@@ -233,6 +233,7 @@ internal fun PlayerRuntimeController.recomputeNextEpisode(resetVisibility: Boole
             clearNextEpisodeAndCancelPostPlay()
             return
         }
+        warmNextEpisodeStreams("other", resolvedNext.id) // CineX
         val nextInfo = NextEpisodeInfo(
             videoId = resolvedNext.id,
             season = resolvedNext.season ?: 1,
@@ -270,6 +271,7 @@ internal fun PlayerRuntimeController.recomputeNextEpisode(resetVisibility: Boole
         clearNextEpisodeAndCancelPostPlay()
         return
     }
+    warmNextEpisodeStreams("series", resolvedNext.id) // CineX
 
     val hasAired = PlayerNextEpisodeRules.hasEpisodeAired(resolvedNext.released)
     val nextInfo = NextEpisodeInfo(
@@ -598,4 +600,11 @@ internal fun PlayerRuntimeController.fetchParentalGuide(id: String?, type: Strin
             tryShowParentalGuide()
         }
     }
+}
+
+// CineX: pre-warm the next episode's streams (add-on items only; not cloud / media-server).
+private fun PlayerRuntimeController.warmNextEpisodeStreams(fallbackType: String, nextVideoId: String) {
+    if (contentType.equals("cloud", ignoreCase = true)) return
+    if (com.nuvio.tv.data.mediaserver.ServerItemRef.isServerId(nextVideoId)) return
+    streamWarmer?.warm(contentType ?: fallbackType, nextVideoId)
 }
