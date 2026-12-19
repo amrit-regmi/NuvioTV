@@ -102,6 +102,8 @@ class StreamScreenViewModel @Inject constructor(
     private val streamWarmer: com.nuvio.tv.core.stream.StreamWarmer,
     private val onDemandScrapeTracker: com.nuvio.tv.core.stream.OnDemandScrapeTracker,
     private val catalogAddonApi: com.nuvio.tv.data.remote.api.CatalogAddonApi,
+    private val forceRescrapeService: com.nuvio.tv.core.reco.ForceRescrapeService,
+    private val deviceProfileDataStore: com.nuvio.tv.data.local.DeviceProfileDataStore,
     private val directDebridStreamPreparer: DirectDebridStreamPreparer,
     private val debridStreamPresentation: DebridStreamPresentation,
     private val youTubeStreamResolver: YouTubeStreamResolver,
@@ -1177,6 +1179,53 @@ class StreamScreenViewModel @Inject constructor(
         }
     }
 
+    // ---- CineX: force fetch = ask our backend to re-scrape this title, then poll (1.2.x) ----
+    fun onForceFetchMessageShown() {
+        updateUiStateIfChanged { it.copy(forceFetchMessage = null) }
+    }
+
+    fun forceFetch() {
+        if (_uiState.value.isForceFetching) return
+        val normalizedType = when (contentType.lowercase()) {
+            "series", "tv", "show" -> "series"
+            else -> "movie"
+        }
+        scrapePollJob?.cancel()
+        updateUiStateIfChanged { it.copy(isForceFetching = true, forceFetchMessage = null) }
+        scrapePollJob = viewModelScope.launch {
+            val profileId = try {
+                deviceProfileDataStore.selectedProfileId.first()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            when (forceRescrapeService.rescrape(type = normalizedType, videoId = videoId, profileId = profileId)) {
+                is com.nuvio.tv.core.reco.ForceRescrapeService.Result.RateLimited -> updateUiStateIfChanged {
+                    it.copy(isForceFetching = false, forceFetchMessage = context.getString(R.string.stream_force_fetch_wait))
+                }
+                is com.nuvio.tv.core.reco.ForceRescrapeService.Result.Failure -> updateUiStateIfChanged {
+                    it.copy(isForceFetching = false, forceFetchMessage = context.getString(R.string.stream_force_fetch_failed))
+                }
+                is com.nuvio.tv.core.reco.ForceRescrapeService.Result.Success -> {
+                    // The backend scrape usually lands a few seconds after the call returns.
+                    scrapePolling = true
+                    val gotStreams = try {
+                        pollForStreamsUntilFoundOrBudget(SCRAPE_POLL_BUDGET_MS)
+                    } finally {
+                        scrapePolling = false
+                    }
+                    updateUiStateIfChanged {
+                        it.copy(
+                            isForceFetching = false,
+                            forceFetchMessage = if (gotStreams) null else context.getString(R.string.stream_force_fetch_none)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // ---- CineX: poll while our backend's on-demand scrape runs (1.2.x) ----
     private var scrapePollJob: Job? = null
     private var scrapePolling = false
@@ -1184,6 +1233,7 @@ class StreamScreenViewModel @Inject constructor(
     private fun maybeStartAutoScrapePoll() {
         if (scrapePolling) return
         if (manualSelection) return
+        if (_uiState.value.isForceFetching) return
         if (_uiState.value.allStreams.isNotEmpty()) return
         if (!onDemandScrapeTracker.isScrapePending(contentType, videoId)) return
         scrapePollJob?.cancel()

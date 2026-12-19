@@ -2,6 +2,9 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Refresh
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Intent
@@ -348,6 +351,13 @@ fun StreamScreen(
         viewModel.onStreamQueuedMessageShown()
     }
 
+    // CineX: force-fetch result toast
+    LaunchedEffect(uiState.forceFetchMessage) {
+        val message = uiState.forceFetchMessage ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        viewModel.onForceFetchMessageShown()
+    }
+
     LaunchedEffect(uiState.playbackErrorMessage) {
         val message = uiState.playbackErrorMessage ?: return@LaunchedEffect
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -506,7 +516,9 @@ fun StreamScreen(
                 // Right side - Streams container
                 RightStreamSection(
                     // CineX: keep the loading state while our backend scrapes this title.
-                    isLoading = uiState.isLoading || uiState.isAutoScraping,
+                    isLoading = uiState.isLoading || uiState.isAutoScraping || uiState.isForceFetching,
+                    isForceFetching = uiState.isForceFetching,
+                    onForceFetch = { viewModel.forceFetch() },
                     resumeText = resumeText,
                     error = uiState.error,
                     streams = uiState.filteredStreams,
@@ -886,6 +898,8 @@ private fun LeftContentSection(
 @Composable
 private fun RightStreamSection(
     isLoading: Boolean,
+    isForceFetching: Boolean = false,
+    onForceFetch: (() -> Unit)? = null,
     resumeText: String?,
     error: String?,
     streams: List<Stream>,
@@ -1035,10 +1049,15 @@ private fun RightStreamSection(
                     )
                     .padding(NuvioTheme.spacing.lg)
             ) {
+                // CineX: resume pill + force fetch share one row
+                val showForceFetch = onForceFetch != null && com.nuvio.tv.BuildConfig.RECO_MODE == "private"
+                if (resumeText != null || showForceFetch) Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = NuvioTheme.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 resumeText?.let { text ->
                     Box(
                         modifier = Modifier
-                            .padding(bottom = NuvioTheme.spacing.sm)
                             .height(36.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(NuvioTheme.colors.BackgroundCard)
@@ -1051,6 +1070,11 @@ private fun RightStreamSection(
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = NuvioTheme.colors.TextPrimary
                         )
+                    }
+                }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (showForceFetch) {
+                        ForceFetchButton(isLoading = isForceFetching, onClick = { onForceFetch?.invoke() })
                     }
                 }
 
@@ -1809,6 +1833,68 @@ internal fun PlayerChoiceDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+// CineX
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ForceFetchButton(
+    isLoading: Boolean,
+    onClick: () -> Unit
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.stream_force_fetch)
+    val tooltip = stringResource(R.string.stream_force_fetch_tooltip)
+    val contentColor = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary
+
+    Card(
+        onClick = { if (!isLoading) onClick() },
+        modifier = Modifier
+            .onFocusChanged { isFocused = it.isFocused }
+            .semantics { contentDescription = tooltip },
+        colors = CardDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.Secondary
+        ),
+        border = CardDefaults.border(
+            border = Border(
+                border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
+                shape = RoundedCornerShape(20.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(NuvioTheme.spacing.xxs, NuvioTheme.colors.FocusRing),
+                shape = RoundedCornerShape(20.dp)
+            )
+        ),
+        shape = CardDefaults.shape(shape = RoundedCornerShape(20.dp)),
+        scale = CardDefaults.scale(focusedScale = 1.02f)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            if (isLoading) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(NuvioTheme.spacing.md),
+                    color = contentColor,
+                    strokeWidth = 1.5.dp
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(NuvioTheme.spacing.lg),
+                    tint = contentColor
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor
+            )
         }
     }
 }

@@ -41,7 +41,10 @@ data class StreamScreenUiState(
     val streamQueuedMessage: String? = null,
     val activeDownload: com.nuvio.tv.core.debrid.DebridDownloadState? = null,
     // CineX: our backend is scraping this title; keep the loading state while we poll.
-    val isAutoScraping: Boolean = false
+    val isAutoScraping: Boolean = false,
+    // CineX: force fetch (backend rescrape) in flight / its toast
+    val isForceFetching: Boolean = false,
+    val forceFetchMessage: String? = null
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 }
