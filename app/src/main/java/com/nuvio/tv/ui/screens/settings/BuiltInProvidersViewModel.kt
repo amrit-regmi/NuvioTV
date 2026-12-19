@@ -73,7 +73,9 @@ class BuiltInProvidersViewModel @Inject constructor(
             // Gate on the REAL profile identity (active profile's own isPrimary), NOT an
             // addon-effective id: a secondary profile that uses primary addons is remapped to id 1
             // for addon storage only and must still hide the per-DEVICE Device Profile section.
-            profileManager.isPrimaryProfileActiveFlow.collectLatest { isPrimary ->
+            kotlinx.coroutines.flow.combine(profileManager.activeProfileId, profileManager.profiles) { activeId, list ->
+                list.firstOrNull { it.id == activeId }?.isPrimary ?: (activeId == 1)
+            }.collectLatest { isPrimary ->
                 android.util.Log.d(
                     "BuiltInProvidersVM",
                     "device-profile gate: activeId=${profileManager.activeProfileId.value} " +

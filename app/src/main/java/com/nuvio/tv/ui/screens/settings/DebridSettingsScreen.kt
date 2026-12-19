@@ -1481,7 +1481,7 @@ private fun String?.toDeviceAuthStatusMessage(fallback: String): String {
 }
 
 @Composable
-private fun DebridApiKeyDialog(
+internal fun DebridApiKeyDialog(
     title: String,
     subtitle: String,
     placeholder: String,
@@ -1612,7 +1612,7 @@ private fun maskDebridApiKey(key: String, notSetLabel: String): String {
     return if (trimmed.length <= 4) "****" else "******${trimmed.takeLast(4)}"
 }
 
-private fun providerCredentialStatus(
+internal fun providerCredentialStatus(
     provider: DebridProvider,
     credential: String,
     notSetLabel: String,
