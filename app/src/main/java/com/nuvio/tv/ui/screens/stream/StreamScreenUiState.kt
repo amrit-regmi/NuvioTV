@@ -36,7 +36,10 @@ data class StreamScreenUiState(
     val autoPlayStream: Stream? = null,
     val autoPlayPlaybackInfo: StreamPlaybackInfo? = null,
     val error: String? = null,
-    val playbackErrorMessage: String? = null
+    val playbackErrorMessage: String? = null,
+    // CineX: uncached stream queued on the shared TorBox account.
+    val streamQueuedMessage: String? = null,
+    val activeDownload: com.nuvio.tv.core.debrid.DebridDownloadState? = null
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 }
@@ -53,8 +56,5 @@ sealed class StreamScreenEvent {
 
 data class SharedStream(
     val hostName: String,
-    val stream: Stream,
-    // CineX: uncached stream queued on the shared TorBox account.
-    val streamQueuedMessage: String? = null,
-    val activeDownload: com.nuvio.tv.core.debrid.DebridDownloadState? = null
+    val stream: Stream
 )
