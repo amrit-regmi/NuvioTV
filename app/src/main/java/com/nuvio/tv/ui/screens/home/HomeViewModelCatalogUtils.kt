@@ -228,8 +228,51 @@ internal fun HomeViewModel.removeTruncatedRowCacheEntry(key: String) {
 }
 
 internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
-    // CineX: reco rows take part in the order like catalogs (after the add-on catalogs by default).
-    val defaultOrder = buildDefaultCatalogOrder(addons) + recoRowKeys
+    // CineX: the dashboard's saved rowOrder is authoritative when present (1.2.x): the home shows
+    // exactly its enabled rows (an empty list = nothing), then add-on catalogs the dashboard
+    // doesn't track, then collections. Master flags drop all built-in / reco rows.
+    val config = savedRowOrderConfig
+    if (config != null && config.hasRowOrderKey) {
+        val effectiveRows = config.rowOrder.filter { entry ->
+            when (entry.kind.trim().lowercase()) {
+                "builtin" -> config.useBuiltinCatalog
+                "reco" -> config.useRecommendations && entry.enabled
+                else -> true
+            }
+        }
+        val resolved = resolveSavedRowOrderKeys(addons, effectiveRows)
+        val resolvedSet = resolved.toSet()
+        // Reco categories that appeared after the last dashboard save (not in rowOrder at all).
+        val knownRecoIdType = config.rowOrder
+            .filter { it.kind.trim().lowercase() == "reco" }
+            .flatMap { entry -> rowOrderTypes(entry.type).map { t -> "${entry.id}|$t" } }
+            .toSet()
+        val newRecoKeys = if (config.useRecommendations) {
+            recoKeyByReasonAndType.filterKeys { it !in knownRecoIdType }.values.flatten()
+                .filterNot { it in resolvedSet }
+        } else emptyList()
+        // User-installed add-ons are unknown to the dashboard: append their home catalogs.
+        val backendHost = com.nuvio.tv.core.reco.RecoBackend.host
+        val installedAddonKeys = addons
+            .filter { addon -> !addon.baseUrl.contains(backendHost, ignoreCase = true) }
+            .flatMap { addon ->
+                addon.catalogs
+                    .filter { it.shouldShowOnHome() && !isCatalogDisabled(addon.baseUrl, addon.id, it.apiType, it.id, it.name) }
+                    .map { catalog -> catalogKey(addon.id, catalog.apiType, catalog.id) }
+            }
+            .filterNot { it in resolvedSet }
+            .distinct()
+        val collectionKeys = collectionsCache.map { "collection_${it.id}" }.filterNot { it in resolvedSet }
+        synchronized(catalogStateLock) {
+            catalogOrder.clear()
+            catalogOrder.addAll((resolved + newRecoKeys + installedAddonKeys + collectionKeys).distinct())
+        }
+        return
+    }
+    // No dashboard rowOrder: reco rows join the default order after the add-on catalogs, unless
+    // the dashboard switched recommendations off.
+    val recoKeys = if (config?.useRecommendations == false) emptyList() else recoRowKeys
+    val defaultOrder = buildDefaultCatalogOrder(addons) + recoKeys
     val collectionKeys = collectionsCache.map { "collection_${it.id}" }
     val allAvailable = (defaultOrder + collectionKeys).toSet()
 
@@ -312,6 +355,60 @@ internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
             catalogOrder.addAll(mergedOrder)
         }
     }
+}
+
+// CineX: dashboard rowOrder "type" -> app catalog types.
+private fun rowOrderTypes(rawType: String): List<String> = when (rawType.trim().lowercase()) {
+    "movie", "movies" -> listOf("movie")
+    "series", "tv", "show", "shows" -> listOf("series")
+    "both", "", "all" -> listOf("movie", "series")
+    else -> listOf(rawType.trim().lowercase())
+}
+
+/**
+ * CineX: dashboard rowOrder entries -> concrete catalog keys, in saved order, skipping disabled
+ * entries. builtin -> our backend's catalog add-on; reco -> rows from the reco pipeline;
+ * addon -> that add-on's home catalogs (by id/url), else any add-on exposing that catalog id.
+ */
+internal fun HomeViewModel.resolveSavedRowOrderKeys(
+    addons: List<Addon>,
+    saved: List<com.nuvio.tv.core.sync.HomeRowOrderEntry>
+): List<String> {
+    val backendHost = com.nuvio.tv.core.reco.RecoBackend.host
+    val availableCatalogKeys = addons.flatMap { addon ->
+        addon.catalogs.map { catalogKey(addon.id, it.apiType, it.id) }
+    }.toSet()
+    val builtinAddon = addons.firstOrNull { it.baseUrl.contains(backendHost, ignoreCase = true) }
+    val result = mutableListOf<String>()
+    val seen = mutableSetOf<String>()
+    fun addKey(key: String) { if (seen.add(key)) result.add(key) }
+    fun anyAddonCatalog(id: String, type: String): String? = addons.firstNotNullOfOrNull { addon ->
+        addon.catalogs.firstOrNull { it.id == id && it.apiType == type }?.let { catalogKey(addon.id, type, it.id) }
+    }
+    saved.forEach { entry ->
+        if (!entry.enabled) return@forEach
+        val types = rowOrderTypes(entry.type)
+        when (entry.kind.trim().lowercase()) {
+            "reco" -> types.forEach { t -> recoKeyByReasonAndType["${entry.id}|$t"]?.forEach { addKey(it) } }
+            "builtin" -> types.forEach { t ->
+                val candidate = builtinAddon?.let { catalogKey(it.id, t, entry.id) }
+                if (candidate != null && candidate in availableCatalogKeys) addKey(candidate)
+                else anyAddonCatalog(entry.id, t)?.let { addKey(it) }
+            }
+            "addon" -> {
+                val matched = addons.firstOrNull { addon ->
+                    addon.id == entry.id || addon.baseUrl.trimEnd('/').equals(entry.id.trimEnd('/'), ignoreCase = true)
+                }
+                if (matched != null) {
+                    matched.catalogs.filter { it.shouldShowOnHome() && it.apiType in types }
+                        .forEach { addKey(catalogKey(matched.id, it.apiType, it.id)) }
+                } else {
+                    types.forEach { t -> anyAddonCatalog(entry.id, t)?.let { addKey(it) } }
+                }
+            }
+        }
+    }
+    return result
 }
 
 private fun HomeViewModel.buildDefaultCatalogOrder(addons: List<Addon>): List<String> {

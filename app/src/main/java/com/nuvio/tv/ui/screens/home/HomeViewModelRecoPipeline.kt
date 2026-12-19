@@ -35,7 +35,10 @@ internal fun HomeViewModel.observeRecoRows() {
             .map { it is AuthState.FullAccount }
             .distinctUntilChanged()
             .collectLatest { isFullAccount ->
-                if (!isFullAccount) publishRecoRows(emptyList())
+                if (!isFullAccount) {
+                    recoKeyByReasonAndType = emptyMap()
+                    publishRecoRows(emptyList())
+                }
             }
     }
 
@@ -73,6 +76,10 @@ internal fun HomeViewModel.observeRecoRows() {
                 if (recoEnriched.isNotEmpty()) {
                     _enrichedPreviews.value = _enrichedPreviews.value + recoEnriched
                 }
+                recoKeyByReasonAndType = rows.mapIndexed { index, row ->
+                    val ct = row.recoContentType()
+                    "${row.reason_type}|$ct" to catalogRows[index].legacyKey()
+                }.groupBy({ it.first }, { it.second })
                 publishRecoRows(catalogRows)
                 Log.d("RecoRows", "Fetched ${rows.size} reco rows")
             }

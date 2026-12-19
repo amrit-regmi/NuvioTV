@@ -108,6 +108,7 @@ class HomeViewModel @Inject constructor(
     internal val authManager: com.nuvio.tv.core.auth.AuthManager,
     internal val recommendationRepository: com.nuvio.tv.core.reco.RecommendationRepository,
     internal val featureAvailabilityManager: com.nuvio.tv.core.feature.FeatureAvailabilityManager,
+    internal val homeCatalogSettingsSyncService: com.nuvio.tv.core.sync.HomeCatalogSettingsSyncService,
     internal val metaPreviewEnricher: MetaPreviewEnricher = MetaPreviewEnricher(
         tmdbService,
         tmdbMetadataService,
@@ -214,6 +215,23 @@ class HomeViewModel @Inject constructor(
     // CineX: reco rows (keyed reco_engine_<type>_<id>) and their keys for the catalog order.
     internal val _recoRows = MutableStateFlow<List<CatalogRow>>(emptyList())
     @Volatile internal var recoRowKeys: List<String> = emptyList()
+    // reason_type|movie/series -> reco row keys, so dashboard rowOrder reco entries find their rows.
+    @Volatile internal var recoKeyByReasonAndType: Map<String, List<String>> = emptyMap()
+    // CineX: the dashboard's saved home row order for the active profile (null = app default).
+    @Volatile internal var savedRowOrderConfig: com.nuvio.tv.core.sync.HomeRowOrderConfig? = null
+    private var savedRowOrderJob: kotlinx.coroutines.Job? = null
+
+    /** CineX: re-reads the dashboard row order (start, profile switch, home resume). */
+    fun refreshSavedRowOrder() {
+        savedRowOrderJob?.cancel()
+        savedRowOrderJob = viewModelScope.launch {
+            val config = runCatching { homeCatalogSettingsSyncService.pullRowOrderFromRemote() }.getOrNull()
+            if (config == savedRowOrderConfig) return@launch
+            savedRowOrderConfig = config
+            rebuildCatalogOrder(addonsCache)
+            scheduleUpdateCatalogRows()
+        }
+    }
     val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = _enrichedPreviews.asStateFlow()
 
     internal fun addEnrichedPreview(id: String, preview: MetaPreview) {
@@ -427,6 +445,9 @@ class HomeViewModel @Inject constructor(
         // Back keeps this ViewModel, and the seed.
         HeroBackdropState.reset()
         observeRecoRows()
+        viewModelScope.launch {
+            profileManager.activeProfileId.collectLatest { refreshSavedRowOrder() }
+        }
         viewModelScope.launch {
             layoutPreferenceDataStore.focusedPosterTrailerContinueInDetails.collect { enabled ->
                 continueTrailerInDetails = enabled

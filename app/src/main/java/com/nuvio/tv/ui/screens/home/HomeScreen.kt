@@ -121,6 +121,12 @@ fun HomeScreen(
     }
 
     // Notify ViewModel of locale changes after activity recreation
+    // CineX: re-read the dashboard row order whenever the home becomes visible again.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.refreshSavedRowOrder()
+        onPauseOrDispose { }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.notifyLocaleChanged()
     }

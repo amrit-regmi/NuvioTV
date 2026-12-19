@@ -69,6 +69,30 @@ internal fun mergeHomeCatalogSettingsJson(
     localJson.forEach { (key, value) -> put(key, value) }
 }
 
+/**
+ * CineX: one entry of the home row order written by the management dashboard into the shared
+ * home-catalog blob (`settings_json.rowOrder`): kind = builtin | reco | addon; id = catalog id
+ * (builtin), reco reason_type (reco) or add-on id/url (addon); type = movie | series | both.
+ */
+@Serializable
+data class HomeRowOrderEntry(
+    val id: String = "",
+    val kind: String = "",
+    val type: String = "",
+    val enabled: Boolean = true,
+)
+
+/**
+ * CineX: the dashboard's per-profile home intent. When [hasRowOrderKey] the saved rowOrder is
+ * authoritative (an empty list means "show nothing"); otherwise only the master flags apply.
+ */
+data class HomeRowOrderConfig(
+    val hasRowOrderKey: Boolean,
+    val rowOrder: List<HomeRowOrderEntry>,
+    val useBuiltinCatalog: Boolean,
+    val useRecommendations: Boolean,
+)
+
 @Singleton
 class HomeCatalogSettingsSyncService @Inject constructor(
     private val postgrest: Postgrest,
@@ -77,8 +101,53 @@ class HomeCatalogSettingsSyncService @Inject constructor(
     private val profileManager: ProfileManager,
     private val addonRepository: AddonRepository,
     private val collectionsDataStore: CollectionsDataStore,
-    private val syncClientIdentity: SyncClientIdentity
+    private val syncClientIdentity: SyncClientIdentity,
+    private val deviceProfileDataStore: com.nuvio.tv.data.local.DeviceProfileDataStore
 ) {
+    /**
+     * CineX: reads the dashboard's rowOrder + master flags for the active profile (1.2.x).
+     * null = no dashboard config (or a failed read): the app keeps its default ordering.
+     */
+    suspend fun pullRowOrderFromRemote(): HomeRowOrderConfig? = withContext(Dispatchers.IO) {
+        try {
+            if (!authManager.isAuthenticated) return@withContext null
+            val profileId = profileManager.activeProfileId.value
+            val settings = fetchRemoteBlob(profileId)?.settingsJson ?: return@withContext null
+            // A JSON null rowOrder is treated like a missing one (1.2.x read it as "show nothing").
+            val rowOrderJson = settings["rowOrder"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+            val hasUseBuiltin = settings.containsKey("useBuiltinCatalog")
+            val hasUseReco = settings.containsKey("useRecommendations")
+            if (rowOrderJson == null && !hasUseBuiltin && !hasUseReco) return@withContext null
+            val parsed = rowOrderJson?.let {
+                runCatching {
+                    json.decodeFromJsonElement(
+                        kotlinx.serialization.builtins.ListSerializer(HomeRowOrderEntry.serializer()),
+                        it
+                    )
+                }.getOrNull()
+            }
+            val cleaned = parsed?.filter { it.id.isNotBlank() && it.kind.isNotBlank() }.orEmpty()
+            val useBuiltin = (settings["useBuiltinCatalog"] as? kotlinx.serialization.json.JsonPrimitive)
+                ?.let { runCatching { it.content.toBooleanStrictOrNull() }.getOrNull() } ?: true
+            val useReco = (settings["useRecommendations"] as? kotlinx.serialization.json.JsonPrimitive)
+                ?.let { runCatching { it.content.toBooleanStrictOrNull() }.getOrNull() } ?: true
+            // Keep the local mirror fresh so the built-in meta gate is right without opening settings.
+            runCatching { deviceProfileDataStore.setBuiltinCatalogEnabled(useBuiltin) }
+            Log.d(TAG, "Pull rowOrder profile=$profileId entries=${cleaned.size} useBuiltin=$useBuiltin useReco=$useReco")
+            HomeRowOrderConfig(
+                hasRowOrderKey = rowOrderJson != null,
+                rowOrder = cleaned,
+                useBuiltinCatalog = useBuiltin,
+                useRecommendations = useReco,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to pull rowOrder", e)
+            null
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json {
         ignoreUnknownKeys = true
