@@ -14,6 +14,25 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Gson ignores Kotlin nullability, so a cache file written by a build with different field
+ * names (e.g. an R8-renamed one) parses into items whose non-null fields are null. Such items
+ * must be dropped rather than crash the Home screen; the cache is rebuilt from live data.
+ */
+@Suppress("SENSELESS_COMPARISON")
+private fun isReadable(item: CachedNextUpItem?): Boolean =
+    item != null && item.contentId != null && item.contentType != null && item.name != null &&
+        item.videoId != null && item.genres != null
+
+@Suppress("SENSELESS_COMPARISON")
+private fun isReadable(item: CachedInProgressItem?): Boolean =
+    item != null && item.contentId != null && item.contentType != null && item.name != null &&
+        item.videoId != null && item.genres != null
+
+@Suppress("SENSELESS_COMPARISON")
+private fun isReadable(item: CachedPremiereEnrichment?): Boolean =
+    item != null && item.key != null
+
 data class CachedNextUpItem(
     val contentId: String,
     val contentType: String,
@@ -154,9 +173,10 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
             ) {
                 return cached.value
             }
-            val parsed: List<CachedNextUpItem> =
+            var parsed: List<CachedNextUpItem> =
                 gson.fromJson(file.readText(), object : TypeToken<List<CachedNextUpItem>>() {}.type)
                     ?: emptyList()
+            parsed = parsed.filter { isReadable(it) }
             nextUpMemoryCache = CachedSnapshot(profileId, lastModified, length, parsed)
             parsed
         } catch (e: Exception) {
@@ -229,9 +249,10 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
             ) {
                 return cached.value
             }
-            val parsed: List<CachedInProgressItem> =
+            var parsed: List<CachedInProgressItem> =
                 gson.fromJson(file.readText(), object : TypeToken<List<CachedInProgressItem>>() {}.type)
                     ?: emptyList()
+            parsed = parsed.filter { isReadable(it) }
             inProgressMemoryCache = CachedSnapshot(profileId, lastModified, length, parsed)
             parsed
         } catch (e: Exception) {
@@ -376,10 +397,11 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
                 ) {
                     return@withContext cached.value
                 }
-                val parsed: List<CachedPremiereEnrichment> = gson.fromJson<List<CachedPremiereEnrichment>>(
+                var parsed: List<CachedPremiereEnrichment> = gson.fromJson<List<CachedPremiereEnrichment>>(
                     file.readText(),
                     object : TypeToken<List<CachedPremiereEnrichment>>() {}.type
                 ) ?: emptyList()
+                parsed = parsed.filter { isReadable(it) }
                 premiereMemoryCache = CachedSnapshot(profileId, lastModified, length, parsed)
                 parsed
             } catch (e: Exception) {
